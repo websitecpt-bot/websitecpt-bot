@@ -144,7 +144,7 @@ export const AdminTradesTab: React.FC = () => {
             onChange={(e) => {
               setTestSymbol(e.target.value);
               const target = safeCoins.find((c) => c.symbol === e.target.value);
-              if (target) setCalibratedPriceInput(target.price.toString());
+              if (target) setCalibratedPriceInput(String(asNumber(target.price)));
             }}
             className="bg-[#161c2a] border border-[#242e44] text-cyan-400 font-bold rounded-xl px-3 py-2 text-xs outline-none"
           >
@@ -255,6 +255,9 @@ export const AdminTradesTab: React.FC = () => {
                   const tradeId = String(t.id ?? 'unknown-trade');
                   const userName = String(t.userName ?? 'Unknown Customer');
                   const symbol = String(t.symbol ?? '—');
+                  const tradeType = String(t.type ?? '—');
+                  const leverage = String(t.leverage ?? '—');
+                  const durationMinutes = String(t.durationMinutes ?? '—');
                   const pnl = asNumber(t.pnl);
                   const pnlPercent = asNumber(t.pnlPercent);
                   const entryPrice = asNumber(t.entryPrice);
@@ -262,8 +265,8 @@ export const AdminTradesTab: React.FC = () => {
                   const exitPrice = asNumber(t.exitPrice, entryPrice);
                   const margin = asNumber(t.margin);
                   const positionSize = asNumber(t.positionSize);
-                  const openedAt = typeof t.openedAt === 'string' ? t.openedAt : '';
-                  const closedAt = typeof t.closedAt === 'string' ? t.closedAt : '';
+                  const openedAt = typeof t.openedAt === 'string' || typeof t.openedAt === 'number' ? String(t.openedAt) : '';
+                  const closedAt = typeof t.closedAt === 'string' || typeof t.closedAt === 'number' ? String(t.closedAt) : '';
                   const isProfit = pnl >= 0;
                   return (
                     <tr key={tradeId} className="hover:bg-[#151a28] transition-colors">
@@ -279,15 +282,15 @@ export const AdminTradesTab: React.FC = () => {
                       <td className="px-4 py-3.5">
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                            t.type === 'BUY'
+                            tradeType === 'BUY'
                               ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
                               : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
                           }`}
                         >
-                          {t.type} {t.leverage}x
+                          {tradeType} {leverage}x
                         </span>
                         <div className="text-[10px] text-slate-400 mt-0.5 font-mono">
-                          {t.durationMinutes}m duration
+                          {durationMinutes}m duration
                         </div>
                       </td>
                       <td className="px-4 py-3.5 font-mono text-slate-200">
@@ -324,7 +327,7 @@ export const AdminTradesTab: React.FC = () => {
                         </div>
                       </td>
                       <td className="px-4 py-3.5 font-mono text-[11px] text-slate-400">
-                        <div>{t.openedAt}</div>
+                        <div>{openedAt}</div>
                         {closedAt && (
                           <div className="text-[10px] text-slate-500">Closed: {closedAt.slice(11)}</div>
                         )}
@@ -332,7 +335,8 @@ export const AdminTradesTab: React.FC = () => {
                       <td className="px-4 py-3.5 text-right">
                         {t.status === 'OPEN' ? (
                           <button
-                            onClick={() => closeTrade(t.id)}
+                            onClick={() => closeTrade(String(t.id))}
+                            disabled={!t.id}
                             className="bg-cyan-400 hover:bg-cyan-300 text-black font-extrabold text-xs px-2.5 py-1 rounded-lg transition-colors cursor-pointer shadow-sm shadow-cyan-500/20"
                             title="Force Close Trade"
                           >

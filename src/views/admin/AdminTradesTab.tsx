@@ -16,40 +16,55 @@ import {
 export const AdminTradesTab: React.FC = () => {
   const { trades, closeTrade, coins, setCoinPrice, applyMarketShock } = useApp();
 
+  // Firestore records may be incomplete while legacy/local-cache records are being synced.
+  // Keep malformed values from crashing the whole Admin screen.
+  const safeTrades = (Array.isArray(trades) ? trades : []).filter(
+    (trade): trade is Trade => Boolean(trade && typeof trade === 'object')
+  );
+  const safeCoins = (Array.isArray(coins) ? coins : []).filter(
+    (coin) => Boolean(coin && typeof coin === 'object')
+  );
+  const asNumber = (value: unknown, fallback = 0): number => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  };
+
   const [statusFilter, setStatusFilter] = useState<'all' | TradeStatus>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
   // Fast Market Stress-Testing / Benchmark State
   const [testSymbol, setTestSymbol] = useState('ETH');
-  const activeTestCoin = coins.find((c) => c.symbol === testSymbol) || coins[0];
-  const [calibratedPriceInput, setCalibratedPriceInput] = useState<string>(activeTestCoin.price.toString());
+  const activeTestCoin = safeCoins.find((c) => c.symbol === testSymbol) || safeCoins[0] || null;
+  const [calibratedPriceInput, setCalibratedPriceInput] = useState<string>(() => String(activeTestCoin?.price ?? ''));
+
   const [calibratedSuccess, setCalibratedSuccess] = useState<string | null>(null);
 
-  const filteredTrades = trades.filter((t) => {
+  const filteredTrades = safeTrades.filter((t) => {
     const matchesFilter = statusFilter === 'all' || t.status === statusFilter;
     const matchesSearch =
-      t.userName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.symbol.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.id.toLowerCase().includes(searchQuery.toLowerCase());
+      String(t.userName ?? '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      String(t.symbol ?? '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      String(t.id ?? '').toLowerCase().includes(searchQuery.toLowerCase());
     return matchesFilter && matchesSearch;
   });
 
-  const openCount = trades.filter((t) => t.status === 'OPEN').length;
-  const closedCount = trades.filter((t) => t.status === 'CLOSED').length;
+  const openCount = safeTrades.filter((t) => t.status === 'OPEN').length;
+  const closedCount = safeTrades.filter((t) => t.status === 'CLOSED').length;
 
   const handleApplyPrice = (e: React.FormEvent) => {
     e.preventDefault();
-    const p = parseFloat(calibratedPriceInput);
-    if (!p || p <= 0) return;
+    const p = Number(calibratedPriceInput);
+    if (!Number.isFinite(p) || p <= 0 || !safeCoins.some((coin) => coin.symbol === testSymbol)) return;
     setCoinPrice(testSymbol, p);
     setCalibratedSuccess(`Benchmark price for ${testSymbol} set to $${p.toLocaleString()}. User positions updated below!`);
     setTimeout(() => setCalibratedSuccess(null), 3000);
   };
 
   const handleQuickShock = (percentage: number) => {
+    if (!safeCoins.some((coin) => coin.symbol === testSymbol)) return;
     applyMarketShock(testSymbol, percentage);
-    const updated = coins.find((c) => c.symbol === testSymbol);
-    if (updated) {
+    const updated = safeCoins.find((c) => c.symbol === testSymbol);
+    if (updated && Number.isFinite(updated.price)) {
       setCalibratedPriceInput((updated.price * (1 + percentage / 100)).toFixed(2));
     }
     setCalibratedSuccess(`Applied ${percentage >= 0 ? '+' : ''}${percentage}% volatility shock to ${testSymbol}. Recalculating PnL!`);
@@ -128,16 +143,20 @@ export const AdminTradesTab: React.FC = () => {
             value={testSymbol}
             onChange={(e) => {
               setTestSymbol(e.target.value);
-              const target = coins.find((c) => c.symbol === e.target.value);
-              if (target) setCalibratedPriceInput(target.price.toString());
+              const target = safeCoins.find((c) => c.symbol === e.target.value);
+              if (target) setCalibratedPriceInput(String(asNumber(target.price)));
             }}
             className="bg-[#161c2a] border border-[#242e44] text-cyan-400 font-bold rounded-xl px-3 py-2 text-xs outline-none"
           >
-            {coins.map((c) => (
-              <option key={c.symbol} value={c.symbol}>
-                {c.symbol} (Now: ${c.price.toLocaleString()})
-              </option>
-            ))}
+            {safeCoins.map((c, index) => {
+              const symbol = String(c.symbol ?? `asset-${index}`);
+              const price = asNumber(c.price);
+              return (
+                <option key={symbol} value={symbol}>
+                  {symbol} (Now: ${price.toLocaleString()})
+                </option>
+              );
+            })}
           </select>
 
           {/* Form to set exact benchmark price */}
@@ -233,51 +252,66 @@ export const AdminTradesTab: React.FC = () => {
                 </tr>
               ) : (
                 filteredTrades.map((t) => {
-                  const isProfit = t.pnl >= 0;
+                  const tradeId = String(t.id ?? 'unknown-trade');
+                  const userName = String(t.userName ?? 'Unknown Customer');
+                  const symbol = String(t.symbol ?? '—');
+                  const tradeType = String(t.type ?? '—');
+                  const leverage = String(t.leverage ?? '—');
+                  const durationMinutes = String(t.durationMinutes ?? '—');
+                  const pnl = asNumber(t.pnl);
+                  const pnlPercent = asNumber(t.pnlPercent);
+                  const entryPrice = asNumber(t.entryPrice);
+                  const currentPrice = asNumber(t.currentPrice, entryPrice);
+                  const exitPrice = asNumber(t.exitPrice, entryPrice);
+                  const margin = asNumber(t.margin);
+                  const positionSize = asNumber(t.positionSize);
+                  const openedAt = typeof t.openedAt === 'string' || typeof t.openedAt === 'number' ? String(t.openedAt) : '';
+                  const closedAt = typeof t.closedAt === 'string' || typeof t.closedAt === 'number' ? String(t.closedAt) : '';
+                  const isProfit = pnl >= 0;
                   return (
-                    <tr key={t.id} className="hover:bg-[#151a28] transition-colors">
+                    <tr key={tradeId} className="hover:bg-[#151a28] transition-colors">
                       <td className="px-4 py-3.5">
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-white capitalize">{t.userName}</span>
-                          <span className="text-[10px] text-slate-500 font-mono">#{t.id}</span>
+                          <span className="font-bold text-white capitalize">{userName}</span>
+                          <span className="text-[10px] text-slate-500 font-mono">#{tradeId}</span>
                         </div>
                         <span className="font-extrabold text-cyan-400 text-xs block mt-0.5">
-                          {t.symbol}/USDT
+                          {symbol}/USDT
                         </span>
                       </td>
                       <td className="px-4 py-3.5">
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                            t.type === 'BUY'
+                            tradeType === 'BUY'
                               ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
                               : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
                           }`}
                         >
-                          {t.type} {t.leverage}x
+                          {tradeType} {leverage}x
                         </span>
                         <div className="text-[10px] text-slate-400 mt-0.5 font-mono">
-                          {t.durationMinutes}m duration
+                          {durationMinutes}m duration
                         </div>
                       </td>
                       <td className="px-4 py-3.5 font-mono text-slate-200">
-                        ${t.entryPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        ${entryPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                       </td>
                       <td className="px-4 py-3.5 font-mono">
                         {t.status === 'CLOSED' ? (
                           <div className="font-bold text-cyan-300 bg-cyan-400/5 px-2 py-1 rounded inline-block">
-                            ${(t.exitPrice ?? t.entryPrice).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                            ${exitPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                           </div>
                         ) : (
                           <div className="font-bold text-amber-300 bg-amber-400/5 px-2 py-1 rounded inline-flex items-center gap-1.5">
-                            <span>${t.currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                            <span>${currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                             <span className="text-[9px] text-amber-400 uppercase font-sans tracking-wider animate-pulse">Live</span>
                           </div>
                         )}
                       </td>
                       <td className="px-4 py-3.5 font-mono">
-                        <div className="text-white font-medium">${t.margin.toFixed(2)}</div>
+                        <div className="text-white font-medium">${margin.toFixed(2)}</div>
                         <div className="text-[10px] text-slate-400">
-                          Pos: ${t.positionSize.toLocaleString()}
+                          Pos: ${positionSize.toLocaleString()}
                         </div>
                       </td>
                       <td className="px-4 py-3.5 font-mono">
@@ -286,22 +320,23 @@ export const AdminTradesTab: React.FC = () => {
                             isProfit ? 'text-emerald-400' : 'text-rose-400'
                           }`}
                         >
-                          {isProfit ? '+' : ''}${t.pnl.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          {isProfit ? '+' : ''}${pnl.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                         </span>
                         <div className="text-[10px] text-slate-400">
-                          {isProfit ? '+' : ''}{t.pnlPercent.toFixed(2)}%
+                          {isProfit ? '+' : ''}{pnlPercent.toFixed(2)}%
                         </div>
                       </td>
                       <td className="px-4 py-3.5 font-mono text-[11px] text-slate-400">
-                        <div>{t.openedAt}</div>
-                        {t.closedAt && (
-                          <div className="text-[10px] text-slate-500">Closed: {t.closedAt.slice(11)}</div>
+                        <div>{openedAt}</div>
+                        {closedAt && (
+                          <div className="text-[10px] text-slate-500">Closed: {closedAt.slice(11)}</div>
                         )}
                       </td>
                       <td className="px-4 py-3.5 text-right">
                         {t.status === 'OPEN' ? (
                           <button
-                            onClick={() => closeTrade(t.id)}
+                            onClick={() => closeTrade(String(t.id))}
+                            disabled={!t.id}
                             className="bg-cyan-400 hover:bg-cyan-300 text-black font-extrabold text-xs px-2.5 py-1 rounded-lg transition-colors cursor-pointer shadow-sm shadow-cyan-500/20"
                             title="Force Close Trade"
                           >

@@ -21,16 +21,17 @@ export const AdminTradesTab: React.FC = () => {
 
   // Fast Market Stress-Testing / Benchmark State
   const [testSymbol, setTestSymbol] = useState('ETH');
-  const activeTestCoin = coins.find((c) => c.symbol === testSymbol) || coins[0];
-  const [calibratedPriceInput, setCalibratedPriceInput] = useState<string>(activeTestCoin.price.toString());
+  const activeTestCoin = coins.find((c) => c.symbol === testSymbol) || coins[0] || null;
+  const [calibratedPriceInput, setCalibratedPriceInput] = useState<string>(() => String(activeTestCoin?.price ?? ''));
+
   const [calibratedSuccess, setCalibratedSuccess] = useState<string | null>(null);
 
   const filteredTrades = trades.filter((t) => {
     const matchesFilter = statusFilter === 'all' || t.status === statusFilter;
     const matchesSearch =
-      t.userName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.symbol.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.id.toLowerCase().includes(searchQuery.toLowerCase());
+      String(t.userName ?? '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      String(t.symbol ?? '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      String(t.id ?? '').toLowerCase().includes(searchQuery.toLowerCase());
     return matchesFilter && matchesSearch;
   });
 
@@ -39,8 +40,8 @@ export const AdminTradesTab: React.FC = () => {
 
   const handleApplyPrice = (e: React.FormEvent) => {
     e.preventDefault();
-    const p = parseFloat(calibratedPriceInput);
-    if (!p || p <= 0) return;
+    const p = Number(calibratedPriceInput);
+    if (!Number.isFinite(p) || p <= 0 || !coins.some((coin) => coin.symbol === testSymbol)) return;
     setCoinPrice(testSymbol, p);
     setCalibratedSuccess(`Benchmark price for ${testSymbol} set to $${p.toLocaleString()}. User positions updated below!`);
     setTimeout(() => setCalibratedSuccess(null), 3000);
@@ -49,7 +50,7 @@ export const AdminTradesTab: React.FC = () => {
   const handleQuickShock = (percentage: number) => {
     applyMarketShock(testSymbol, percentage);
     const updated = coins.find((c) => c.symbol === testSymbol);
-    if (updated) {
+    if (updated && Number.isFinite(updated.price)) {
       setCalibratedPriceInput((updated.price * (1 + percentage / 100)).toFixed(2));
     }
     setCalibratedSuccess(`Applied ${percentage >= 0 ? '+' : ''}${percentage}% volatility shock to ${testSymbol}. Recalculating PnL!`);
@@ -233,7 +234,13 @@ export const AdminTradesTab: React.FC = () => {
                 </tr>
               ) : (
                 filteredTrades.map((t) => {
-                  const isProfit = t.pnl >= 0;
+                  const pnl = Number(t.pnl ?? 0);
+                  const pnlPercent = Number(t.pnlPercent ?? 0);
+                  const entryPrice = Number(t.entryPrice ?? 0);
+                  const currentPrice = Number(t.currentPrice ?? entryPrice);
+                  const margin = Number(t.margin ?? 0);
+                  const positionSize = Number(t.positionSize ?? 0);
+                  const isProfit = pnl >= 0;
                   return (
                     <tr key={t.id} className="hover:bg-[#151a28] transition-colors">
                       <td className="px-4 py-3.5">
@@ -265,19 +272,19 @@ export const AdminTradesTab: React.FC = () => {
                       <td className="px-4 py-3.5 font-mono">
                         {t.status === 'CLOSED' ? (
                           <div className="font-bold text-cyan-300 bg-cyan-400/5 px-2 py-1 rounded inline-block">
-                            ${(t.exitPrice ?? t.entryPrice).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                            ${Number(t.exitPrice ?? entryPrice).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                           </div>
                         ) : (
                           <div className="font-bold text-amber-300 bg-amber-400/5 px-2 py-1 rounded inline-flex items-center gap-1.5">
-                            <span>${t.currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                            <span>${currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                             <span className="text-[9px] text-amber-400 uppercase font-sans tracking-wider animate-pulse">Live</span>
                           </div>
                         )}
                       </td>
                       <td className="px-4 py-3.5 font-mono">
-                        <div className="text-white font-medium">${t.margin.toFixed(2)}</div>
+                        <div className="text-white font-medium">${margin.toFixed(2)}</div>
                         <div className="text-[10px] text-slate-400">
-                          Pos: ${t.positionSize.toLocaleString()}
+                          Pos: ${positionSize.toLocaleString()}
                         </div>
                       </td>
                       <td className="px-4 py-3.5 font-mono">
@@ -286,10 +293,10 @@ export const AdminTradesTab: React.FC = () => {
                             isProfit ? 'text-emerald-400' : 'text-rose-400'
                           }`}
                         >
-                          {isProfit ? '+' : ''}${t.pnl.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          {isProfit ? '+' : ''}${pnl.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                         </span>
                         <div className="text-[10px] text-slate-400">
-                          {isProfit ? '+' : ''}{t.pnlPercent.toFixed(2)}%
+                          {isProfit ? '+' : ''}{pnlPercent.toFixed(2)}%
                         </div>
                       </td>
                       <td className="px-4 py-3.5 font-mono text-[11px] text-slate-400">

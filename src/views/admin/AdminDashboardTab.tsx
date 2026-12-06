@@ -41,21 +41,29 @@ export const AdminDashboardTab: React.FC<{
     return Number.isFinite(parsed) ? parsed : 0;
   };
 
-  const openTrades = trades.filter((t) => t.status === 'OPEN');
-  const closedTrades = trades.filter((t) => t.status === 'CLOSED');
+  const safeUsers = (Array.isArray(users) ? users : []).filter((item) => item && typeof item === 'object');
+  const safeTrades = (Array.isArray(trades) ? trades : []).filter((item) => item && typeof item === 'object');
+  const safeSupportTickets = (Array.isArray(supportTickets) ? supportTickets : []).filter((item) => item && typeof item === 'object');
+  const safeDepositRequests = (Array.isArray(depositRequests) ? depositRequests : []).filter((item) => item && typeof item === 'object');
+  const safeWithdrawalRequests = (Array.isArray(withdrawalRequests) ? withdrawalRequests : []).filter((item) => item && typeof item === 'object');
+  const safeAuditLogs = (Array.isArray(auditLogs) ? auditLogs : []).filter((item) => item && typeof item === 'object');
 
-  const pendingSupport = supportTickets.filter((t) => t.status === 'pending').length;
-  const pendingDeposits = depositRequests.filter((d) => d.status === 'pending').length;
-  const pendingWithdrawals = withdrawalRequests.filter((w) => w.status === 'pending').length;
+  const openTrades = safeTrades.filter((t) => t.status === 'OPEN');
+  const closedTrades = safeTrades.filter((t) => t.status === 'CLOSED');
+
+  const pendingSupport = safeSupportTickets.filter((t) => t.status === 'pending').length;
+  const pendingDeposits = safeDepositRequests.filter((d) => d.status === 'pending').length;
+  const pendingWithdrawals = safeWithdrawalRequests.filter((w) => w.status === 'pending').length;
 
   // Sort registered customers by newest registration first
-  const sortedUsers = [...users].sort((a, b) => {
+  const sortedUsers = [...safeUsers].sort((a, b) => {
     const timeA = new Date(a.createdAt || 0).getTime();
     const timeB = new Date(b.createdAt || 0).getTime();
     return timeB - timeA;
   });
 
   const filteredSignups = sortedUsers.filter((u) => {
+    if (!u || typeof u !== 'object') return false;
     const q = signupSearch.toLowerCase();
     const refCode = u.referredByUid ? String(u.referredByUid).toLowerCase() : '';
     return (
@@ -66,7 +74,8 @@ export const AdminDashboardTab: React.FC<{
     );
   });
 
-  const filteredAuditLogs = auditLogs.filter((log) => {
+  const filteredAuditLogs = safeAuditLogs.filter((log) => {
+    if (!log || typeof log !== 'object') return false;
     const q = auditSearch.toLowerCase();
     return (
       safeText(log?.action).toLowerCase().includes(q) ||
@@ -182,7 +191,7 @@ export const AdminDashboardTab: React.FC<{
               <TrendingUp className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl font-bold font-mono text-white mt-2">{trades.length}</div>
+          <div className="text-2xl font-bold font-mono text-white mt-2">{safeTrades.length}</div>
           <span className="text-[11px] text-slate-400 mt-1 block">{closedTrades.length} completed</span>
         </div>
 
@@ -220,10 +229,10 @@ export const AdminDashboardTab: React.FC<{
             </div>
           </div>
           <div className="text-2xl font-bold font-mono text-teal-400 mt-2">
-            {users.filter((u) => u.status === 'active').length}
+            {safeUsers.filter((u) => u.status === 'active').length}
           </div>
           <span className="text-[11px] text-slate-400 mt-1 block">
-            {users.filter((u) => u.status === 'suspended').length} suspended
+            {safeUsers.filter((u) => u.status === 'suspended').length} suspended
           </span>
         </div>
       </div>
@@ -478,7 +487,7 @@ export const AdminDashboardTab: React.FC<{
         </div>
 
         <div className="space-y-2.5">
-          {auditLogs.slice(0, 6).map((log) => (
+          {safeAuditLogs.slice(0, 6).map((log) => (
             <div
               key={log.id}
               className="bg-[#161b2a] border border-[#222a3e] rounded-xl p-3 flex items-start justify-between text-xs gap-3"

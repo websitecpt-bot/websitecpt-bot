@@ -15,6 +15,15 @@ import {
 export const AdminWithdrawalsTab: React.FC = () => {
   const { withdrawalRequests, approveWithdrawal, rejectWithdrawal } = useApp();
 
+  // Older Firebase/local records may have missing fields or incomplete rows.
+  const safeText = (value: unknown): string => value == null ? '' : String(value);
+  const safeNumber = (value: unknown): number => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  const requests = (Array.isArray(withdrawalRequests) ? withdrawalRequests : [])
+    .filter((item): item is WithdrawalRequest => Boolean(item && typeof item === 'object'));
+
   const [statusFilter, setStatusFilter] = useState<'all' | RequestStatus>('pending');
   const [searchQuery, setSearchQuery] = useState('');
   const [rejectModalWth, setRejectModalWth] = useState<WithdrawalRequest | null>(null);
@@ -22,7 +31,7 @@ export const AdminWithdrawalsTab: React.FC = () => {
   const [rejectReason, setRejectReason] = useState('');
 
   const getRecipientDetails = (request: WithdrawalRequest) => {
-    const destination = request.bankOrAddress || '';
+    const destination = safeText(request.bankOrAddress);
     if (request.withdrawalType === 'USDT') {
       return {
         destinationLabel: 'Wallet Address',
@@ -52,18 +61,18 @@ export const AdminWithdrawalsTab: React.FC = () => {
 
   const formatRequestDate = (value: string, options: Intl.DateTimeFormatOptions) => {
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? value : date.toLocaleString(undefined, options);
+    return Number.isNaN(date.getTime()) ? safeText(value) || 'Date not recorded' : date.toLocaleString(undefined, options);
   };
 
-  const filteredWithdrawals = withdrawalRequests.filter((w) => {
+  const filteredWithdrawals = requests.filter((w) => {
     const matchesFilter = statusFilter === 'all' || w.status === statusFilter;
     const matchesSearch =
-      w.userName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      w.accountHolderName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      w.bankOrAddress.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      w.network.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (w.notes || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (w.id || '').toLowerCase().includes(searchQuery.toLowerCase());
+      safeText(w.userName).toLowerCase().includes(searchQuery.toLowerCase()) ||
+      safeText(w.accountHolderName).toLowerCase().includes(searchQuery.toLowerCase()) ||
+      safeText(w.bankOrAddress).toLowerCase().includes(searchQuery.toLowerCase()) ||
+      safeText(w.network).toLowerCase().includes(searchQuery.toLowerCase()) ||
+      safeText(w.notes).toLowerCase().includes(searchQuery.toLowerCase()) ||
+      safeText(w.id).toLowerCase().includes(searchQuery.toLowerCase());
     return matchesFilter && matchesSearch;
   });
 
@@ -96,7 +105,7 @@ export const AdminWithdrawalsTab: React.FC = () => {
               statusFilter === 'all' ? 'bg-amber-400 text-black font-bold' : 'text-slate-400 hover:text-white'
             }`}
           >
-            All ({withdrawalRequests.length})
+            All ({requests.length})
           </button>
           <button
             onClick={() => setStatusFilter('pending')}
@@ -106,7 +115,7 @@ export const AdminWithdrawalsTab: React.FC = () => {
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            Pending ({withdrawalRequests.filter((w) => w.status === 'pending').length})
+            Pending ({requests.filter((w) => w.status === 'pending').length})
           </button>
           <button
             onClick={() => setStatusFilter('approved')}
@@ -116,7 +125,7 @@ export const AdminWithdrawalsTab: React.FC = () => {
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            Approved ({withdrawalRequests.filter((w) => w.status === 'approved').length})
+            Approved ({requests.filter((w) => w.status === 'approved').length})
           </button>
           <button
             onClick={() => setStatusFilter('rejected')}
@@ -126,7 +135,7 @@ export const AdminWithdrawalsTab: React.FC = () => {
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            Rejected ({withdrawalRequests.filter((w) => w.status === 'rejected').length})
+            Rejected ({requests.filter((w) => w.status === 'rejected').length})
           </button>
         </div>
       </div>
@@ -182,32 +191,32 @@ export const AdminWithdrawalsTab: React.FC = () => {
                 filteredWithdrawals.map((w) => (
                   <tr key={w.id} className="hover:bg-[#151a28] transition-colors">
                     <td data-label="Trader" className="px-3 py-3.5">
-                      <div className="font-bold text-white capitalize">{w.userName}</div>
-                      <div className="text-[10px] text-slate-500 font-mono">#{w.id}</div>
+                      <div className="font-bold text-white capitalize">{safeText(w.userName) || 'Unknown Customer'}</div>
+                      <div className="text-[10px] text-slate-500 font-mono">#{safeText(w.id)}</div>
                     </td>
                     <td data-label="Amount" className="px-3 py-3.5 font-mono font-bold text-rose-400 text-sm">
-                      ${w.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                      ${safeNumber(w.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                     </td>
-                    <td data-label="Account Holder" className="px-3 py-3.5 font-medium text-slate-200 break-words">{w.accountHolderName || 'Not provided'}</td>
+                    <td data-label="Account Holder" className="px-3 py-3.5 font-medium text-slate-200 break-words">{safeText(w.accountHolderName) || 'Not provided'}</td>
                     <td data-label="Destination / Network" className="px-3 py-3.5">
                       <div className="min-w-0 space-y-1">
                         <div className="flex min-w-0 items-center gap-1.5">
                           <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 font-bold uppercase shrink-0">
                             {w.withdrawalType || 'USD'}
                           </span>
-                          <span className="min-w-0 font-mono text-[11px] text-slate-200 break-all whitespace-normal" title={w.bankOrAddress}>
-                            {w.bankOrAddress || 'Destination not provided'}
+                          <span className="min-w-0 font-mono text-[11px] text-slate-200 break-all whitespace-normal" title={safeText(w.bankOrAddress)}>
+                            {safeText(w.bankOrAddress) || 'Destination not provided'}
                           </span>
                         </div>
-                        <div className="text-[10px] text-slate-400 break-words">{w.network}</div>
+                        <div className="text-[10px] text-slate-400 break-words">{safeText(w.network) || 'Not recorded'}</div>
                         {w.notes && (
                           <div className="text-[10px] text-slate-400 italic break-words">
-                            Note: {w.notes}
+                            Note: {safeText(w.notes)}
                           </div>
                         )}
                         {w.rejectReason && (
                           <div className="text-[10px] text-rose-400 font-medium break-words">
-                            Reason: {w.rejectReason}
+                            Reason: {safeText(w.rejectReason)}
                           </div>
                         )}
                         <button
@@ -221,8 +230,8 @@ export const AdminWithdrawalsTab: React.FC = () => {
                       </div>
                     </td>
                     <td data-label="Date" className="px-3 py-3.5 font-mono text-[10px] text-slate-400">
-                      <div className="whitespace-nowrap">{formatRequestDate(w.timestamp, { year: 'numeric', month: 'short', day: '2-digit' })}</div>
-                      <div className="mt-0.5 whitespace-nowrap text-slate-500">{formatRequestDate(w.timestamp, { hour: '2-digit', minute: '2-digit' })}</div>
+                      <div className="whitespace-nowrap">{formatRequestDate(safeText(w.timestamp), { year: 'numeric', month: 'short', day: '2-digit' })}</div>
+                      <div className="mt-0.5 whitespace-nowrap text-slate-500">{formatRequestDate(safeText(w.timestamp), { hour: '2-digit', minute: '2-digit' })}</div>
                     </td>
                     <td data-label="Status" className="px-3 py-3.5">
                       <span
@@ -234,14 +243,14 @@ export const AdminWithdrawalsTab: React.FC = () => {
                             : 'bg-amber-500/20 text-amber-400'
                         }`}
                       >
-                        {w.status}
+                        {safeText(w.status) || 'unknown'}
                       </span>
                     </td>
                     <td data-label="Actions" className="px-3 py-3.5 text-right">
                       {w.status === 'pending' ? (
                         <div className="admin-withdrawal-actions flex items-center justify-end gap-2 whitespace-nowrap">
                           <button
-                            onClick={() => approveWithdrawal(w.id)}
+                            onClick={() => approveWithdrawal(safeText(w.id))}
                             className="admin-withdrawal-action inline-flex shrink-0 items-center gap-1 whitespace-nowrap bg-emerald-500 hover:bg-emerald-400 text-black font-bold px-2.5 py-1.5 rounded-lg text-[11px] transition-colors cursor-pointer shadow-sm"
                             title="Approve and Finalize Payout"
                           >
@@ -292,7 +301,7 @@ export const AdminWithdrawalsTab: React.FC = () => {
                   <h3 id="withdrawal-details-title" className="text-sm font-bold text-white sm:text-base">
                     Withdrawal Request Details
                   </h3>
-                  <p className="mt-1 break-all font-mono text-[10px] text-slate-400">Request ID: {request.id}</p>
+                  <p className="mt-1 break-all font-mono text-[10px] text-slate-400">Request ID: {safeText(request.id)}</p>
                 </div>
                 <button
                   type="button"
@@ -307,29 +316,29 @@ export const AdminWithdrawalsTab: React.FC = () => {
               <div className="mt-4 grid grid-cols-2 gap-2 sm:gap-3">
                 <div className="rounded-lg border border-[#263149] bg-[#171f2e] p-3">
                   <div className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Trader</div>
-                  <div className="mt-1 break-words text-xs font-bold text-white">{request.userName}</div>
+                  <div className="mt-1 break-words text-xs font-bold text-white">{safeText(request.userName) || 'Unknown Customer'}</div>
                 </div>
                 <div className="rounded-lg border border-[#263149] bg-[#171f2e] p-3">
                   <div className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Amount</div>
                   <div className="mt-1 text-sm font-bold text-rose-400">
-                    ${request.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    ${safeNumber(request.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                   </div>
                 </div>
                 <div className="rounded-lg border border-[#263149] bg-[#171f2e] p-3">
                   <div className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Asset / Type</div>
-                  <div className="mt-1 text-xs font-bold text-amber-300">{request.withdrawalType || 'USD'}</div>
+                  <div className="mt-1 text-xs font-bold text-amber-300">{safeText(request.withdrawalType) || 'USD'}</div>
                 </div>
                 <div className="rounded-lg border border-[#263149] bg-[#171f2e] p-3">
                   <div className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Source Wallet</div>
-                  <div className="mt-1 text-xs font-bold capitalize text-white">{request.sourceWallet || 'Not recorded on this older request'}</div>
+                  <div className="mt-1 text-xs font-bold capitalize text-white">{safeText(request.sourceWallet) || 'Not recorded on this older request'}</div>
                 </div>
                 <div className="rounded-lg border border-[#263149] bg-[#171f2e] p-3">
                   <div className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Status</div>
-                  <div className="mt-1 text-xs font-bold capitalize text-white">{request.status}</div>
+                  <div className="mt-1 text-xs font-bold capitalize text-white">{safeText(request.status) || 'unknown'}</div>
                 </div>
                 <div className="rounded-lg border border-[#263149] bg-[#171f2e] p-3">
                   <div className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Requested At</div>
-                  <div className="mt-1 break-words text-[11px] text-slate-200">{formatRequestDate(request.timestamp, { dateStyle: 'medium', timeStyle: 'medium' })}</div>
+                  <div className="mt-1 break-words text-[11px] text-slate-200">{formatRequestDate(safeText(request.timestamp), { dateStyle: 'medium', timeStyle: 'medium' })}</div>
                 </div>
               </div>
 
@@ -338,7 +347,7 @@ export const AdminWithdrawalsTab: React.FC = () => {
                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="min-w-0">
                     <div className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Account Holder</div>
-                    <div className="mt-1 break-words text-sm font-semibold text-white">{request.accountHolderName || 'Not provided'}</div>
+                    <div className="mt-1 break-words text-sm font-semibold text-white">{safeText(request.accountHolderName) || 'Not provided'}</div>
                   </div>
                   <div className="min-w-0">
                     <div className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">{recipient.providerLabel}</div>
@@ -352,23 +361,23 @@ export const AdminWithdrawalsTab: React.FC = () => {
                   </div>
                   <div className="min-w-0">
                     <div className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Network / Transfer Method</div>
-                    <div className="mt-1 break-words text-xs text-slate-200">{request.network || 'Not recorded'}</div>
+                    <div className="mt-1 break-words text-xs text-slate-200">{safeText(request.network) || 'Not recorded'}</div>
                   </div>
                   <div className="min-w-0">
                     <div className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Reviewed By</div>
-                    <div className="mt-1 break-words text-xs text-slate-200">{request.reviewedBy || 'Not reviewed yet'}</div>
+                    <div className="mt-1 break-words text-xs text-slate-200">{safeText(request.reviewedBy) || 'Not reviewed yet'}</div>
                   </div>
                 </div>
                 {request.notes && (
                   <div className="mt-3 border-t border-[#263149] pt-3">
                     <div className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Customer Note</div>
-                    <div className="mt-1 whitespace-pre-wrap break-words text-xs text-slate-200">{request.notes}</div>
+                    <div className="mt-1 whitespace-pre-wrap break-words text-xs text-slate-200">{safeText(request.notes)}</div>
                   </div>
                 )}
                 {request.rejectReason && (
                   <div className="mt-3 border-t border-rose-500/20 pt-3">
                     <div className="text-[9px] font-semibold uppercase tracking-wide text-rose-400">Rejection Reason</div>
-                    <div className="mt-1 whitespace-pre-wrap break-words text-xs text-rose-200">{request.rejectReason}</div>
+                    <div className="mt-1 whitespace-pre-wrap break-words text-xs text-rose-200">{safeText(request.rejectReason)}</div>
                   </div>
                 )}
               </div>
@@ -392,10 +401,10 @@ export const AdminWithdrawalsTab: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-[#111522] border border-[#232c40] rounded-2xl w-full max-w-md p-6 shadow-2xl">
             <h3 className="text-sm font-bold text-white mb-2">
-              Reject Withdrawal: #{rejectModalWth.id} (${rejectModalWth.amount.toLocaleString()})
+              Reject Withdrawal: #{rejectModalWth.id} (${safeNumber(rejectModalWth.amount).toLocaleString()})
             </h3>
             <p className="text-xs text-slate-400 mb-4">
-              Rejecting this request will automatically refund the locked ${rejectModalWth.amount.toLocaleString()} back to the trader's balance. Please provide a clear reason for the audit log.
+              Rejecting this request will automatically refund the locked ${safeNumber(rejectModalWth.amount).toLocaleString()} back to the trader's balance. Please provide a clear reason for the audit log.
             </p>
 
             <form onSubmit={handleConfirmReject} className="space-y-4 text-xs">

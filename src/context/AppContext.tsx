@@ -1362,9 +1362,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
-    setUsers((prev) => prev.map((user) => user.id === userId ? { ...user, status } : user));
-    void saveFirebaseDocument('users', userId, { status })
-      .catch((error) => console.warn('[Firebase User] Status sync failed:', error));
+    // A few legacy customer profiles exist more than once in Firestore with the same UID.
+    // Update every profile for this same customer so login cannot pick an older suspended copy.
+    const sameCustomerProfiles = users.filter((user) =>
+      user.id === userId ||
+      (Boolean(targetUser.uid) && String(user.uid || '') === String(targetUser.uid)) ||
+      (Boolean(targetUser.email) && String(user.email || '').trim().toLowerCase() === String(targetUser.email).trim().toLowerCase())
+    );
+
+    setUsers((prev) => prev.map((user) =>
+      sameCustomerProfiles.some((profile) => profile.id === user.id) ? { ...user, status } : user
+    ));
+    void Promise.all(
+      sameCustomerProfiles.map((profile) =>
+        saveFirebaseDocument('users', profile.id, { status })
+      )
+    ).catch((error) => console.warn('[Firebase User] Status sync failed:', error));
     const action = status === 'archived'
       ? 'USER_ARCHIVED'
       : status === 'suspended'

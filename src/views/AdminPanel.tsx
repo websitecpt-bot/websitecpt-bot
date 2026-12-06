@@ -105,7 +105,7 @@ export const AdminPanel: React.FC = () => {
   const activeTradesCount = safeTrades.filter((t) => t.status === 'OPEN').length;
   const customerAccounts = safeUsers.filter((user) => !user.role || user.role === 'user');
   const isRecentCustomer = (user: (typeof users)[number]) => {
-    if (!user.createdAt) return false;
+    if (!user.createdAt || typeof user.createdAt !== 'string') return false;
     const raw = user.createdAt.trim();
     const normalized = raw.includes('T')
       ? raw
@@ -120,7 +120,7 @@ export const AdminPanel: React.FC = () => {
   const newCustomerCount = activeCustomerAccounts.filter(isRecentCustomer).length;
   const existingCustomerCount = activeCustomerAccounts.length - newCustomerCount;
   const archivedCustomerCount = customerAccounts.length - activeCustomerAccounts.length;
-  const runningAgreementCount = supportTickets.reduce((count, ticket) => count + (ticket.messages || []).filter((message) => message.isAgreementEvent && message.agreementData?.status === 'active').length, 0);
+  const runningAgreementCount = safeSupportTickets.reduce((count, ticket) => count + (Array.isArray(ticket.messages) ? ticket.messages : []).filter((message) => message && message.isAgreementEvent && message.agreementData?.status === 'active').length, 0);
 
   const handleAdminLogin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -137,7 +137,7 @@ export const AdminPanel: React.FC = () => {
     const isPassValid = validPasswords.includes(cleanPass);
 
     if (isUserValid && isPassValid) {
-      const superAdminUser = users.find((u) => u.role === 'superadmin' || u.uid === '100001');
+      const superAdminUser = safeUsers.find((u) => u.role === 'superadmin' || u.uid === '100001');
       if (superAdminUser) {
         switchUser(superAdminUser.id);
       }
@@ -378,7 +378,7 @@ export const AdminPanel: React.FC = () => {
 
         <div className="flex shrink-0 items-center gap-2 sm:gap-4">
           <div className="hidden sm:flex items-center gap-3 text-[11px] text-slate-400 font-mono">
-            <span>Online Traders: <strong className="text-cyan-400">{users.filter((u) => u.isOnline).length}</strong></span>
+            <span>Online Traders: <strong className="text-cyan-400">{safeUsers.filter((u) => u.isOnline).length}</strong></span>
             <span>Live Trades: <strong className="text-sky-400">{activeTradesCount}</strong></span>
           </div>
 

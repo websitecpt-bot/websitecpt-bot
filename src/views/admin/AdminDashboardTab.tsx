@@ -33,6 +33,13 @@ export const AdminDashboardTab: React.FC<{
   const [signupSearch, setSignupSearch] = useState('');
   const [showAuditModal, setShowAuditModal] = useState(false);
   const [auditSearch, setAuditSearch] = useState('');
+  // Legacy Firebase profiles and audit rows can omit optional fields.
+  // Keep the Admin dashboard readable instead of crashing on a missing value.
+  const safeText = (value: unknown): string => value == null ? '' : String(value);
+  const safeNumber = (value: unknown): number => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
 
   const openTrades = trades.filter((t) => t.status === 'OPEN');
   const closedTrades = trades.filter((t) => t.status === 'CLOSED');
@@ -52,9 +59,9 @@ export const AdminDashboardTab: React.FC<{
     const q = signupSearch.toLowerCase();
     const refCode = u.referredByUid ? String(u.referredByUid).toLowerCase() : '';
     return (
-      u.name.toLowerCase().includes(q) ||
-      u.email.toLowerCase().includes(q) ||
-      u.uid.toLowerCase().includes(q) ||
+      safeText(u.name).toLowerCase().includes(q) ||
+      safeText(u.email).toLowerCase().includes(q) ||
+      safeText(u.uid).toLowerCase().includes(q) ||
       refCode.includes(q)
     );
   });
@@ -62,10 +69,10 @@ export const AdminDashboardTab: React.FC<{
   const filteredAuditLogs = auditLogs.filter((log) => {
     const q = auditSearch.toLowerCase();
     return (
-      log.action.toLowerCase().includes(q) ||
-      log.target.toLowerCase().includes(q) ||
-      log.details.toLowerCase().includes(q) ||
-      log.adminName.toLowerCase().includes(q)
+      safeText(log?.action).toLowerCase().includes(q) ||
+      safeText(log?.target).toLowerCase().includes(q) ||
+      safeText(log?.details).toLowerCase().includes(q) ||
+      safeText(log?.adminName).toLowerCase().includes(q)
     );
   });
 
@@ -294,7 +301,7 @@ export const AdminDashboardTab: React.FC<{
                             />
                           ) : (
                             <div className="w-8 h-8 rounded-full bg-cyan-500/15 text-cyan-400 font-bold flex items-center justify-center text-xs border border-cyan-500/30">
-                              {u.name.charAt(0).toUpperCase()}
+                              {(safeText(u.name).charAt(0) || 'U').toUpperCase()}
                             </div>
                           )}
                           <div>
@@ -340,7 +347,7 @@ export const AdminDashboardTab: React.FC<{
 
                       {/* Trading Balance */}
                       <td className="px-4 py-3.5 font-mono font-bold text-emerald-400 text-xs">
-                        ${u.tradingBalance.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        ${safeNumber(u.tradingBalance).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                       </td>
 
                       {/* Status */}
@@ -401,7 +408,7 @@ export const AdminDashboardTab: React.FC<{
         ) : (
           <div className="space-y-2.5">
             {openTrades.map((t) => {
-              const isProfit = t.pnl >= 0;
+              const isProfit = safeNumber(t.pnl) >= 0;
               return (
                 <div
                   key={t.id}
@@ -409,11 +416,11 @@ export const AdminDashboardTab: React.FC<{
                 >
                   <div className="flex items-center gap-3">
                     <div className="w-8 h-8 rounded-full bg-cyan-500/10 text-cyan-400 font-bold flex items-center justify-center text-xs">
-                      {t.userName.charAt(0).toUpperCase()}
+                      {(safeText(t.userName).charAt(0) || 'U').toUpperCase()}
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-white">{t.userName}</span>
+                        <span className="font-bold text-white">{safeText(t.userName) || 'Unknown Customer'}</span>
                         <span className="font-mono text-[11px] text-slate-400 font-medium">
                           opened {t.symbol}
                         </span>
@@ -428,7 +435,7 @@ export const AdminDashboardTab: React.FC<{
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-400 font-mono mt-0.5">
-                        Entry: ${t.entryPrice.toLocaleString()} • Margin: ${t.margin.toFixed(2)} • Time:{' '}
+                        Entry: ${safeNumber(t.entryPrice).toLocaleString()} • Margin: ${safeNumber(t.margin).toFixed(2)} • Time:{' '}
                         {t.openedAt}
                       </div>
                     </div>
@@ -442,8 +449,8 @@ export const AdminDashboardTab: React.FC<{
                           isProfit ? 'text-emerald-400' : 'text-rose-400'
                         }`}
                       >
-                        {isProfit ? '+' : ''}${t.pnl.toFixed(2)} ({isProfit ? '+' : ''}
-                        {t.pnlPercent.toFixed(2)}%)
+                        {isProfit ? '+' : ''}${safeNumber(t.pnl).toFixed(2)} ({isProfit ? '+' : ''}
+                        {safeNumber(t.pnlPercent).toFixed(2)}%)
                       </span>
                     </div>
                   </div>

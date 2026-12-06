@@ -16,26 +16,37 @@ import {
 export const AdminTradesTab: React.FC = () => {
   const { trades, closeTrade, coins, setCoinPrice, applyMarketShock } = useApp();
 
+  // Legacy Firestore rows may be incomplete; guard the admin view without altering stored data.
+  const safeText = (value: unknown): string => value == null ? '' : String(value);
+  const safeNumber = (value: unknown): number => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  const safeTrades = (Array.isArray(trades) ? trades : [])
+    .filter((item): item is Trade => Boolean(item && typeof item === 'object'));
+  const safeCoins = (Array.isArray(coins) ? coins : [])
+    .filter((item) => Boolean(item && typeof item === 'object'));
+
   const [statusFilter, setStatusFilter] = useState<'all' | TradeStatus>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
   // Fast Market Stress-Testing / Benchmark State
   const [testSymbol, setTestSymbol] = useState('ETH');
-  const activeTestCoin = coins.find((c) => c.symbol === testSymbol) || coins[0];
-  const [calibratedPriceInput, setCalibratedPriceInput] = useState<string>(activeTestCoin.price.toString());
+  const activeTestCoin = safeCoins.find((c) => c.symbol === testSymbol) || safeCoins[0];
+  const [calibratedPriceInput, setCalibratedPriceInput] = useState<string>(safeNumber(activeTestCoin?.price).toString());
   const [calibratedSuccess, setCalibratedSuccess] = useState<string | null>(null);
 
-  const filteredTrades = trades.filter((t) => {
+  const filteredTrades = safeTrades.filter((t) => {
     const matchesFilter = statusFilter === 'all' || t.status === statusFilter;
     const matchesSearch =
-      t.userName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.symbol.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.id.toLowerCase().includes(searchQuery.toLowerCase());
+      safeText(t.userName).toLowerCase().includes(searchQuery.toLowerCase()) ||
+      safeText(t.symbol).toLowerCase().includes(searchQuery.toLowerCase()) ||
+      safeText(t.id).toLowerCase().includes(searchQuery.toLowerCase());
     return matchesFilter && matchesSearch;
   });
 
-  const openCount = trades.filter((t) => t.status === 'OPEN').length;
-  const closedCount = trades.filter((t) => t.status === 'CLOSED').length;
+  const openCount = safeTrades.filter((t) => t.status === 'OPEN').length;
+  const closedCount = safeTrades.filter((t) => t.status === 'CLOSED').length;
 
   const handleApplyPrice = (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,9 +59,9 @@ export const AdminTradesTab: React.FC = () => {
 
   const handleQuickShock = (percentage: number) => {
     applyMarketShock(testSymbol, percentage);
-    const updated = coins.find((c) => c.symbol === testSymbol);
+    const updated = safeCoins.find((c) => c.symbol === testSymbol);
     if (updated) {
-      setCalibratedPriceInput((updated.price * (1 + percentage / 100)).toFixed(2));
+      setCalibratedPriceInput((safeNumber(updated.price) * (1 + percentage / 100)).toFixed(2));
     }
     setCalibratedSuccess(`Applied ${percentage >= 0 ? '+' : ''}${percentage}% volatility shock to ${testSymbol}. Recalculating PnL!`);
     setTimeout(() => setCalibratedSuccess(null), 3000);
@@ -77,7 +88,7 @@ export const AdminTradesTab: React.FC = () => {
               statusFilter === 'all' ? 'bg-cyan-400 text-black font-bold shadow-sm shadow-cyan-500/20' : 'text-slate-400 hover:text-white'
             }`}
           >
-            All Trades ({trades.length})
+            All Trades ({safeTrades.length})
           </button>
           <button
             onClick={() => setStatusFilter('OPEN')}
@@ -128,14 +139,14 @@ export const AdminTradesTab: React.FC = () => {
             value={testSymbol}
             onChange={(e) => {
               setTestSymbol(e.target.value);
-              const target = coins.find((c) => c.symbol === e.target.value);
-              if (target) setCalibratedPriceInput(target.price.toString());
+              const target = safeCoins.find((c) => c.symbol === e.target.value);
+              if (target) setCalibratedPriceInput(safeNumber(target.price).toString());
             }}
             className="bg-[#161c2a] border border-[#242e44] text-cyan-400 font-bold rounded-xl px-3 py-2 text-xs outline-none"
           >
-            {coins.map((c) => (
+            {safeCoins.map((c) => (
               <option key={c.symbol} value={c.symbol}>
-                {c.symbol} (Now: ${c.price.toLocaleString()})
+                {safeText(c.symbol)} (Now: ${safeNumber(c.price).toLocaleString()})
               </option>
             ))}
           </select>
@@ -233,16 +244,16 @@ export const AdminTradesTab: React.FC = () => {
                 </tr>
               ) : (
                 filteredTrades.map((t) => {
-                  const isProfit = t.pnl >= 0;
+                  const isProfit = safeNumber(t.pnl) >= 0;
                   return (
-                    <tr key={t.id} className="hover:bg-[#151a28] transition-colors">
+                    <tr key={safeText(t.id)} className="hover:bg-[#151a28] transition-colors">
                       <td className="px-4 py-3.5">
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-white capitalize">{t.userName}</span>
-                          <span className="text-[10px] text-slate-500 font-mono">#{t.id}</span>
+                          <span className="font-bold text-white capitalize">{safeText(t.userName) || 'Unknown Customer'}</span>
+                          <span className="text-[10px] text-slate-500 font-mono">#{safeText(t.id)}</span>
                         </div>
                         <span className="font-extrabold text-cyan-400 text-xs block mt-0.5">
-                          {t.symbol}/USDT
+                          {safeText(t.symbol) || '—'}/USDT
                         </span>
                       </td>
                       <td className="px-4 py-3.5">
@@ -253,31 +264,31 @@ export const AdminTradesTab: React.FC = () => {
                               : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
                           }`}
                         >
-                          {t.type} {t.leverage}x
+                          {safeText(t.type) || '—'} {safeNumber(t.leverage)}x
                         </span>
                         <div className="text-[10px] text-slate-400 mt-0.5 font-mono">
-                          {t.durationMinutes}m duration
+                          {safeNumber(t.durationMinutes)}m duration
                         </div>
                       </td>
                       <td className="px-4 py-3.5 font-mono text-slate-200">
-                        ${t.entryPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        ${safeNumber(t.entryPrice).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                       </td>
                       <td className="px-4 py-3.5 font-mono">
                         {t.status === 'CLOSED' ? (
                           <div className="font-bold text-cyan-300 bg-cyan-400/5 px-2 py-1 rounded inline-block">
-                            ${(t.exitPrice ?? t.entryPrice).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                            ${safeNumber(t.exitPrice ?? t.entryPrice).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                           </div>
                         ) : (
                           <div className="font-bold text-amber-300 bg-amber-400/5 px-2 py-1 rounded inline-flex items-center gap-1.5">
-                            <span>${t.currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                            <span>${safeNumber(t.currentPrice).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                             <span className="text-[9px] text-amber-400 uppercase font-sans tracking-wider animate-pulse">Live</span>
                           </div>
                         )}
                       </td>
                       <td className="px-4 py-3.5 font-mono">
-                        <div className="text-white font-medium">${t.margin.toFixed(2)}</div>
+                        <div className="text-white font-medium">${safeNumber(t.margin).toFixed(2)}</div>
                         <div className="text-[10px] text-slate-400">
-                          Pos: ${t.positionSize.toLocaleString()}
+                          Pos: ${safeNumber(t.positionSize).toLocaleString()}
                         </div>
                       </td>
                       <td className="px-4 py-3.5 font-mono">
@@ -286,22 +297,22 @@ export const AdminTradesTab: React.FC = () => {
                             isProfit ? 'text-emerald-400' : 'text-rose-400'
                           }`}
                         >
-                          {isProfit ? '+' : ''}${t.pnl.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          {isProfit ? '+' : ''}${safeNumber(t.pnl).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                         </span>
                         <div className="text-[10px] text-slate-400">
-                          {isProfit ? '+' : ''}{t.pnlPercent.toFixed(2)}%
+                          {isProfit ? '+' : ''}{safeNumber(t.pnlPercent).toFixed(2)}%
                         </div>
                       </td>
                       <td className="px-4 py-3.5 font-mono text-[11px] text-slate-400">
-                        <div>{t.openedAt}</div>
+                        <div>{safeText(t.openedAt) || 'Date not recorded'}</div>
                         {t.closedAt && (
-                          <div className="text-[10px] text-slate-500">Closed: {t.closedAt.slice(11)}</div>
+                          <div className="text-[10px] text-slate-500">Closed: {safeText(t.closedAt).slice(11)}</div>
                         )}
                       </td>
                       <td className="px-4 py-3.5 text-right">
                         {t.status === 'OPEN' ? (
                           <button
-                            onClick={() => closeTrade(t.id)}
+                            onClick={() => closeTrade(safeText(t.id))}
                             className="bg-cyan-400 hover:bg-cyan-300 text-black font-extrabold text-xs px-2.5 py-1 rounded-lg transition-colors cursor-pointer shadow-sm shadow-cyan-500/20"
                             title="Force Close Trade"
                           >

@@ -91,12 +91,19 @@ export const AdminPanel: React.FC = () => {
   const [adminPassword, setAdminPassword] = useState('');
   const [authError, setAuthError] = useState('');
 
+  // Guard the Admin entry view against incomplete legacy/local cache records.
+  const safeUsers = (Array.isArray(users) ? users : []).filter((item) => item && typeof item === 'object');
+  const safeSupportTickets = (Array.isArray(supportTickets) ? supportTickets : []).filter((item) => item && typeof item === 'object');
+  const safeDeposits = (Array.isArray(depositRequests) ? depositRequests : []).filter((item) => item && typeof item === 'object');
+  const safeWithdrawals = (Array.isArray(withdrawalRequests) ? withdrawalRequests : []).filter((item) => item && typeof item === 'object');
+  const safeTrades = (Array.isArray(trades) ? trades : []).filter((item) => item && typeof item === 'object');
+
   // Badges
-  const pendingSupport = supportTickets.reduce((acc, t) => acc + (t.status === 'pending' ? 1 : 0), 0);
-  const pendingDeposits = depositRequests.filter((d) => d.status === 'pending').length;
-  const pendingWithdrawals = withdrawalRequests.filter((w) => w.status === 'pending').length;
-  const activeTradesCount = trades.filter((t) => t.status === 'OPEN').length;
-  const customerAccounts = users.filter((user) => !user.role || user.role === 'user');
+  const pendingSupport = safeSupportTickets.reduce((acc, t) => acc + (t.status === 'pending' ? 1 : 0), 0);
+  const pendingDeposits = safeDeposits.filter((d) => d.status === 'pending').length;
+  const pendingWithdrawals = safeWithdrawals.filter((w) => w.status === 'pending').length;
+  const activeTradesCount = safeTrades.filter((t) => t.status === 'OPEN').length;
+  const customerAccounts = safeUsers.filter((user) => !user.role || user.role === 'user');
   const isRecentCustomer = (user: (typeof users)[number]) => {
     if (!user.createdAt) return false;
     const raw = user.createdAt.trim();

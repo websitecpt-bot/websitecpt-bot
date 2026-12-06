@@ -89,7 +89,7 @@ export const AdminDashboardTab: React.FC<{
     if (!refCode) return 'Direct Sign-up (No Code)';
     const official = OFFICIAL_REFERRAL_CODES.find((c) => c.code === refCode);
     if (official) return `${official.code} (${official.inviterName})`;
-    const inviterUser = users.find((u) => u.uid === refCode);
+    const inviterUser = safeUsers.find((u) => u.uid === refCode);
     if (inviterUser) return `UID: ${refCode} (${inviterUser.name})`;
     return `UID: ${refCode}`;
   };
@@ -207,7 +207,7 @@ export const AdminDashboardTab: React.FC<{
             </div>
           </div>
           <div className="text-2xl font-bold font-mono text-white mt-2 flex items-center gap-2">
-            <span>{supportTickets.length}</span>
+            <span>{safeSupportTickets.length}</span>
             {pendingSupport > 0 && (
               <span className="text-xs bg-rose-500 text-white font-bold px-2 py-0.5 rounded-full animate-pulse">
                 {pendingSupport} pending

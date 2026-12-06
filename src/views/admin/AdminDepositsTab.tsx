@@ -16,17 +16,26 @@ import {
 export const AdminDepositsTab: React.FC = () => {
   const { depositRequests, approveDeposit, rejectDeposit } = useApp();
 
+  // Older Firebase/local records may lack optional fields or contain incomplete rows.
+  const safeText = (value: unknown): string => value == null ? '' : String(value);
+  const safeNumber = (value: unknown): number => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  const requests = (Array.isArray(depositRequests) ? depositRequests : [])
+    .filter((item): item is DepositRequest => Boolean(item && typeof item === 'object'));
+
   const [statusFilter, setStatusFilter] = useState<'all' | RequestStatus>('pending');
   const [searchQuery, setSearchQuery] = useState('');
   const [rejectModalDep, setRejectModalDep] = useState<DepositRequest | null>(null);
   const [rejectReason, setRejectReason] = useState('');
 
-  const filteredDeposits = depositRequests.filter((d) => {
+  const filteredDeposits = requests.filter((d) => {
     const matchesFilter = statusFilter === 'all' || d.status === statusFilter;
     const matchesSearch =
-      d.userName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      d.txid.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      d.paymentMethod.toLowerCase().includes(searchQuery.toLowerCase());
+      safeText(d.userName).toLowerCase().includes(searchQuery.toLowerCase()) ||
+      safeText(d.txid).toLowerCase().includes(searchQuery.toLowerCase()) ||
+      safeText(d.paymentMethod).toLowerCase().includes(searchQuery.toLowerCase());
     return matchesFilter && matchesSearch;
   });
 
@@ -59,7 +68,7 @@ export const AdminDepositsTab: React.FC = () => {
               statusFilter === 'all' ? 'bg-cyan-400 text-black font-bold shadow-sm shadow-cyan-500/20' : 'text-slate-400 hover:text-white'
             }`}
           >
-            All ({depositRequests.length})
+            All ({requests.length})
           </button>
           <button
             onClick={() => setStatusFilter('pending')}
@@ -69,7 +78,7 @@ export const AdminDepositsTab: React.FC = () => {
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            Pending ({depositRequests.filter((d) => d.status === 'pending').length})
+            Pending ({requests.filter((d) => d.status === 'pending').length})
           </button>
           <button
             onClick={() => setStatusFilter('approved')}
@@ -79,7 +88,7 @@ export const AdminDepositsTab: React.FC = () => {
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            Approved ({depositRequests.filter((d) => d.status === 'approved').length})
+            Approved ({requests.filter((d) => d.status === 'approved').length})
           </button>
           <button
             onClick={() => setStatusFilter('rejected')}
@@ -89,7 +98,7 @@ export const AdminDepositsTab: React.FC = () => {
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            Rejected ({depositRequests.filter((d) => d.status === 'rejected').length})
+            Rejected ({requests.filter((d) => d.status === 'rejected').length})
           </button>
         </div>
       </div>
@@ -134,25 +143,25 @@ export const AdminDepositsTab: React.FC = () => {
                 </tr>
               ) : (
                 filteredDeposits.map((dep) => (
-                  <tr key={dep.id} className="hover:bg-[#151a28] transition-colors">
+                  <tr key={safeText(dep.id)} className="hover:bg-[#151a28] transition-colors">
                     <td className="px-4 py-3.5">
-                      <div className="font-bold text-white capitalize">{dep.userName}</div>
-                      <div className="text-[10px] text-slate-500 font-mono">#{dep.id}</div>
+                      <div className="font-bold text-white capitalize">{safeText(dep.userName) || 'Unknown Customer'}</div>
+                      <div className="text-[10px] text-slate-500 font-mono">#{safeText(dep.id)}</div>
                     </td>
                     <td className="px-4 py-3.5 font-mono font-bold text-emerald-400 text-sm">
-                      ${dep.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                      ${safeNumber(dep.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                     </td>
                     <td className="px-4 py-3.5 text-slate-200">
-                      <div>{dep.paymentMethod}</div>
-                      <div className="text-[10px] text-slate-400">{dep.network}</div>
+                      <div>{safeText(dep.paymentMethod) || 'Not recorded'}</div>
+                      <div className="text-[10px] text-slate-400">{safeText(dep.network) || 'Not recorded'}</div>
                     </td>
                     <td className="px-4 py-3.5 max-w-xs">
-                      <div className="font-mono text-[11px] text-slate-300 truncate" title={dep.txid}>
-                        {dep.txid}
+                      <div className="font-mono text-[11px] text-slate-300 truncate" title={safeText(dep.txid)}>
+                        {safeText(dep.txid) || 'Not recorded'}
                       </div>
-                      {dep.note && <div className="text-[10px] text-slate-400 mt-0.5">{dep.note}</div>}
+                      {dep.note && <div className="text-[10px] text-slate-400 mt-0.5">{safeText(dep.note)}</div>}
                     </td>
-                    <td className="px-4 py-3.5 font-mono text-[11px] text-slate-400">{dep.timestamp}</td>
+                    <td className="px-4 py-3.5 font-mono text-[11px] text-slate-400">{safeText(dep.timestamp) || 'Date not recorded'}</td>
                     <td className="px-4 py-3.5">
                       <span
                         className={`text-[10px] font-bold px-2 py-0.5 rounded capitalize ${
@@ -163,14 +172,14 @@ export const AdminDepositsTab: React.FC = () => {
                             : 'bg-amber-500/20 text-amber-400'
                         }`}
                       >
-                        {dep.status}
+                        {safeText(dep.status) || 'unknown'}
                       </span>
                     </td>
                     <td className="px-4 py-3.5 text-right">
                       {dep.status === 'pending' ? (
                         <div className="flex items-center justify-end gap-2">
                           <button
-                            onClick={() => approveDeposit(dep.id)}
+                            onClick={() => safeText(dep.id) && approveDeposit(safeText(dep.id))}
                             className="bg-emerald-500 hover:bg-emerald-400 text-black font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1 transition-colors cursor-pointer shadow-sm"
                             title="Verify TXID and Credit Balance"
                           >
@@ -205,7 +214,7 @@ export const AdminDepositsTab: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-[#111522] border border-[#232c40] rounded-2xl w-full max-w-md p-6 shadow-2xl">
             <h3 className="text-sm font-bold text-white mb-2">
-              Reject Deposit: #{rejectModalDep.id} (${rejectModalDep.amount.toLocaleString()})
+              Reject Deposit: #{safeText(rejectModalDep.id)} (${safeNumber(rejectModalDep.amount).toLocaleString()})
             </h3>
             <p className="text-xs text-slate-400 mb-4">
               Specify the reason for rejection (e.g. invalid transaction hash, unconfirmed on blockchain).

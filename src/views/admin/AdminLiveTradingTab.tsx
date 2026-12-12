@@ -329,6 +329,8 @@ export const AdminLiveTradingTab: React.FC = () => {
                                 mode: 'WIN',
                               });
                               setCustomPercentInput(35);
+                              setSettleImmediately(false);
+                              setActionNotice(null);
                             }}
                             className="bg-[#182030] hover:bg-[#202b40] text-slate-300 hover:text-white border border-[#2a3754] px-2 py-1 rounded-lg text-xs font-medium cursor-pointer"
                             title="Set custom Win % or settle immediately"
@@ -454,8 +456,8 @@ export const AdminLiveTradingTab: React.FC = () => {
                 Target {customPercentModal.mode} Percentage (% on Margin)
               </label>
 
-              <div className="grid grid-cols-4 gap-2">
-                {[20, 35, 50, 80].map((preset) => (
+              <div className="grid grid-cols-5 gap-2">
+                {[20, 35, 50, 80, 100].map((preset) => (
                   <button
                     key={preset}
                     type="button"
@@ -546,7 +548,10 @@ export const AdminLiveTradingTab: React.FC = () => {
             <div className="flex gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setCustomPercentModal(null)}
+                onClick={() => {
+                  setCustomPercentModal(null);
+                  setSettleImmediately(false);
+                }}
                 className="flex-1 bg-[#182030] hover:bg-[#202b40] text-slate-300 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer"
               >
                 Cancel

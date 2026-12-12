@@ -44,12 +44,11 @@ export const AccountView: React.FC = () => {
     systemSettings,
     logoutUser,
     updateUserAvatar,
-    clientAgreement,
     changePassword,
   } = useApp();
 
   const [activeSubView, setActiveSubView] = useState<
-    'menu' | 'invite' | 'withdraw' | 'balanceHistory' | 'personalInfo' | 'security' | 'announcements'
+    'menu' | 'invite' | 'withdraw' | 'balanceHistory' | 'personalInfo' | 'security' | 'announcements' | 'agreement'
   >('menu');
 
   // Withdrawal form state matching screenshots image_8d605e91.png & image_67dab1b6.png
@@ -470,36 +469,22 @@ export const AccountView: React.FC = () => {
               <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-purple-400 transition-colors" />
             </button>
 
-            {/* Agreement Menu Item matching screenshot image_e34ed765.png */}
+            {/* Agreement: customer can only view the Admin-published notice and status. */}
             <button
-              onClick={() => {
-                setActiveTab('agreement');
-                if (typeof window !== 'undefined') {
-                  window.history.pushState({}, '', '/agreement');
-                }
-              }}
+              onClick={() => setActiveSubView('agreement')}
               className="w-full px-5 py-4 flex items-center justify-between hover:bg-[#151a28] transition-colors text-left group cursor-pointer"
             >
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-purple-500/15 border border-purple-500/30 text-purple-400 flex items-center justify-center relative group-hover:scale-105 transition-transform">
+                <div className="w-8 h-8 rounded-xl bg-purple-500/15 border border-purple-500/30 text-purple-400 flex items-center justify-center group-hover:scale-105 transition-transform">
                   <FileText className="w-4 h-4 text-purple-300" />
-                  <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-[7px] font-bold">
-                    ✓
-                  </span>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-semibold text-slate-200 group-hover:text-purple-300 transition-colors">
                     Agreement
                   </span>
-                  {clientAgreement ? (
-                    <span className="text-[10px] bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.5 rounded font-mono">
-                      Executed · {clientAgreement.durationDays}D
-                    </span>
-                  ) : (
-                    <span className="text-[10px] bg-amber-500/15 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded font-medium">
-                      Formal Contract
-                    </span>
-                  )}
+                  <span className="text-[10px] bg-purple-500/15 text-purple-300 border border-purple-500/30 px-1.5 py-0.5 rounded font-medium">
+                    Admin Notice
+                  </span>
                 </div>
               </div>
               <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-purple-400 transition-colors" />
@@ -1142,6 +1127,54 @@ export const AccountView: React.FC = () => {
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {/* SUBVIEW: AGREEMENT — read-only Admin-published content */}
+      {activeSubView === 'agreement' && (
+        <div className="bg-[#10141f] border border-[#1e2538] rounded-2xl p-5 sm:p-7 shadow-xl space-y-5">
+          <div className="flex items-center justify-between border-b border-[#1c2336] pb-4 gap-3">
+            <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+              <FileText className="w-5 h-5 text-purple-400" />
+              Agreement
+            </h3>
+            <button
+              type="button"
+              onClick={() => setActiveSubView('menu')}
+              className="text-xs text-amber-400 hover:underline cursor-pointer whitespace-nowrap"
+            >
+              ← Back to Account
+            </button>
+          </div>
+
+          <div className="rounded-xl border border-[#29364e] bg-[#141a26] p-4 sm:p-5 space-y-3">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Official Agreement</p>
+            <h2 className="text-lg sm:text-xl font-extrabold text-white break-words">
+              {systemSettings.agreementHeading?.trim() || 'Agreement'}
+            </h2>
+            <div className="min-h-24 text-sm leading-7 text-slate-300 whitespace-pre-wrap break-words">
+              {systemSettings.agreementText?.trim() || 'No Agreement details have been published by Admin yet.'}
+            </div>
+          </div>
+
+          <div className={`rounded-xl border p-4 sm:p-5 ${systemSettings.agreementStatus === 'pending'
+            ? 'border-rose-500/40 bg-rose-500/10'
+            : systemSettings.agreementStatus === 'closed'
+              ? 'border-slate-500/40 bg-slate-500/10'
+              : 'border-emerald-500/40 bg-emerald-500/10'
+          }`}>
+            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Current Status</p>
+            <div className={`mt-1 text-2xl sm:text-3xl font-black uppercase tracking-wide ${systemSettings.agreementStatus === 'pending'
+              ? 'text-rose-400'
+              : systemSettings.agreementStatus === 'closed'
+                ? 'text-slate-300'
+                : 'text-emerald-400'
+            }`}>
+              {(systemSettings.agreementStatus || 'pending').toUpperCase()}
+            </div>
+          </div>
+
+          <p className="text-[10px] text-slate-500">This Agreement notice is published by Admin. Customers can view it but cannot edit its text or status.</p>
         </div>
       )}
 

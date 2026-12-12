@@ -176,7 +176,7 @@ interface AppContextType {
   adminName: string;
   auditLogs: AuditLog[];
   systemSettings: SystemSettings;
-  updateSystemSettings: (settings: Partial<SystemSettings>) => void;
+  updateSystemSettings: (settings: Partial<SystemSettings>) => Promise<{ success: boolean; message: string }>;
   resetAllData: () => void;
 }
 
@@ -2593,14 +2593,25 @@ if (!save.success) {
     }
   };
 
-  const updateSystemSettings = (newSettings: Partial<SystemSettings>) => {
-    setSystemSettings((prev) => {
-      const updated = { ...prev, ...newSettings };
-      void saveFirebaseDocument('systemSettings', 'global', updated)
-        .catch((error) => console.warn('[Firebase Settings] Platform settings sync failed:', error));
-      return updated;
-    });
-    logAuditAction('SETTINGS_UPDATED', 'Platform Settings', 'System configuration updated.');
+  const updateSystemSettings = async (
+    newSettings: Partial<SystemSettings>
+  ): Promise<{ success: boolean; message: string }> => {
+    const previous = systemSettings;
+    const updated = { ...previous, ...newSettings };
+    setSystemSettings(updated);
+
+    try {
+      await saveFirebaseDocument('systemSettings', 'global', updated);
+      logAuditAction('SETTINGS_UPDATED', 'Agreement Display', 'Admin updated the customer-facing Agreement heading, text or status.');
+      return { success: true, message: 'Agreement settings saved successfully.' };
+    } catch (error) {
+      setSystemSettings(previous);
+      console.error('[Firebase Settings] Agreement settings save failed:', error);
+      return {
+        success: false,
+        message: error instanceof Error ? error.message : 'Firebase could not save Agreement settings.',
+      };
+    }
   };
 
   const resetAllData = () => {

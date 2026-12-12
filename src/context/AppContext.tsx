@@ -2593,6 +2593,98 @@ if (!save.success) {
     }
   };
 
+  const createCustomerAgreement = async ({
+    userId,
+    heading,
+    details,
+    status,
+  }: {
+    userId: string;
+    heading: string;
+    details: string;
+    status: CustomerAgreementStatus;
+  }): Promise<{ success: boolean; message: string }> => {
+    const targetUser = users.find((user) => user.id === userId);
+    if (!targetUser) return { success: false, message: 'Select a valid customer account.' };
+    if (!heading.trim() || !details.trim()) {
+      return { success: false, message: 'Enter both the Agreement heading and details.' };
+    }
+    if (!isFirebaseConfigured()) {
+      return { success: false, message: 'Firebase is not configured. Agreement was not published.' };
+    }
+
+    const now = new Date().toISOString();
+    const agreementId = `agreement-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const agreement: CustomerAgreement = {
+      id: agreementId,
+      userId: targetUser.id,
+      userName: targetUser.name,
+      uid: targetUser.uid,
+      heading: heading.trim(),
+      details: details.trim(),
+      status,
+      createdAt: now,
+      createdBy: adminName,
+      updatedAt: now,
+      updatedBy: adminName,
+      statusHistory: [{ status, changedAt: now, changedBy: adminName }],
+    };
+
+    try {
+      await saveFirebaseDocument('customerAgreements', agreement.id, agreement);
+      setCustomerAgreements((previous) =>
+        [agreement, ...previous].sort(
+          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        )
+      );
+      return { success: true, message: `Agreement published for ${targetUser.name}.` };
+    } catch (error) {
+      console.error('[Firebase Agreement] Publish failed:', error);
+      return {
+        success: false,
+        message: error instanceof Error ? error.message : 'Firebase could not publish this Agreement.',
+      };
+    }
+  };
+
+  const updateCustomerAgreementStatus = async (
+    agreementId: string,
+    status: CustomerAgreementStatus
+  ): Promise<{ success: boolean; message: string }> => {
+    const existing = customerAgreements.find((item) => item.id === agreementId);
+    if (!existing) return { success: false, message: 'Agreement record was not found.' };
+    if (existing.status === status) return { success: true, message: 'This Agreement already has that status.' };
+    if (!isFirebaseConfigured()) {
+      return { success: false, message: 'Firebase is not configured. Status was not changed.' };
+    }
+
+    const now = new Date().toISOString();
+    const updated: CustomerAgreement = {
+      ...existing,
+      status,
+      updatedAt: now,
+      updatedBy: adminName,
+      statusHistory: [
+        ...(Array.isArray(existing.statusHistory) ? existing.statusHistory : []),
+        { status, changedAt: now, changedBy: adminName },
+      ],
+    };
+
+    try {
+      await saveFirebaseDocument('customerAgreements', agreementId, updated);
+      setCustomerAgreements((previous) =>
+        previous.map((item) => item.id === agreementId ? updated : item)
+      );
+      return { success: true, message: `Agreement status updated to ${status}.` };
+    } catch (error) {
+      console.error('[Firebase Agreement] Status update failed:', error);
+      return {
+        success: false,
+        message: error instanceof Error ? error.message : 'Firebase could not update Agreement status.',
+      };
+    }
+  };
+
   const updateSystemSettings = async (
     newSettings: Partial<SystemSettings>
   ): Promise<{ success: boolean; message: string }> => {
@@ -2609,7 +2701,7 @@ if (!save.success) {
         'Platform Settings',
         `Updated settings: ${Object.keys(newSettings).join(', ')}.`
       );
-      return { success: true, message: 'Agreement settings saved successfully.' };
+      return { success: true, message: 'Settings saved successfully.' };
     } catch (error) {
       setSystemSettings(previous);
       console.error('[Firebase Settings] Agreement settings save failed:', error);
@@ -2653,6 +2745,9 @@ if (!save.success) {
         changePassword,
         activeTab,
         setActiveTab,
+        customerAgreements,
+        createCustomerAgreement,
+        updateCustomerAgreementStatus,
         clientAgreement,
         submitAgreement,
         resetAgreement,

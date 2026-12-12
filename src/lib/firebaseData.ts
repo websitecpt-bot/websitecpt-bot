@@ -8,7 +8,7 @@ import {
   runTransaction,
 } from 'firebase/firestore';
 import { firestore } from './firebase';
-import { Trade } from '../types';
+import type { Trade } from '../types';
 
 const removeUndefinedValues = (value: any): any => {
   if (Array.isArray(value)) {

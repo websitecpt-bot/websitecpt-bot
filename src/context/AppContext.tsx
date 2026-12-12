@@ -251,6 +251,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
   // Throttle live position snapshots so Admin receives fresh P/L without writing every 500ms.
   const lastTradeCloudSyncRef = useRef<Record<string, number>>({});
+  const lastExpirySettlementAttemptRef = useRef<Record<string, number>>({});
 
   // Navigation & UI state with URL /admin, /login, /register, /agreement router detection
   const [activeTab, setActiveTab] = useState<'home' | 'market' | 'trade' | 'history' | 'account' | 'admin' | 'login' | 'agreement'>(() => {
@@ -901,162 +902,116 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => clearInterval(interval);
   }, [marketDataMode]);
 
-  // Dedicated fast 500ms timer loop: Auto-close trades precisely on duration expiry & settle PnL
+  // Dedicated fast timer: update only the signed-in customer's live trade snapshots
+  // and settle expired positions through the same atomic Firestore transaction as Admin.
   useEffect(() => {
-    // Admin monitoring must never settle customer positions from the Admin browser's
-    // independent market feed. Only the customer-side trading session runs this timer.
     if (typeof window !== 'undefined' && window.sessionStorage.getItem('cpt_admin_auth') === 'true') {
       return;
     }
+
     const timer = setInterval(() => {
-      const now = new Date();
-      const nowMs = now.getTime();
+      const nowMs = Date.now();
 
-      setTrades((prevTrades) => {
-        const hasOpen = prevTrades.some((t) => t.status === 'OPEN');
-        if (!hasOpen) return prevTrades;
+      setTrades((previousTrades) => {
+        if (!previousTrades.some((trade) => trade.status === 'OPEN' && trade.userId === currentUserId)) {
+          return previousTrades;
+        }
 
-        let hasExpired = false;
-        const payouts: { userId: string; returnAmount: number }[] = [];
+        return previousTrades.map((trade) => {
+          if (trade.status !== 'OPEN' || trade.userId !== currentUserId) return trade;
 
-        const updated = prevTrades.map((t) => {
-          if (t.status !== 'OPEN') return t;
-
-          let expiryMs = t.expiresAtMs;
-          if (!expiryMs || isNaN(expiryMs) || expiryMs <= 0) {
-            if (t.expiresAt && t.expiresAt.includes('T')) {
-              expiryMs = new Date(t.expiresAt).getTime();
-            } else if (t.expiresAt) {
-              expiryMs = new Date(t.expiresAt.replace(' ', 'T') + 'Z').getTime() || new Date(t.expiresAt).getTime();
+          let expiryMs = Number(trade.expiresAtMs || 0);
+          if (!expiryMs || !Number.isFinite(expiryMs)) {
+            expiryMs = trade.expiresAt?.includes('T')
+              ? new Date(trade.expiresAt).getTime()
+              : trade.expiresAt
+                ? new Date(trade.expiresAt.replace(' ', 'T') + 'Z').getTime()
+                : 0;
+          }
+          if (!expiryMs || !Number.isFinite(expiryMs) || expiryMs <= 0) {
+            const openedMs = trade.openedAt ? new Date(trade.openedAt).getTime() : 0;
+            if (openedMs > 0) {
+              expiryMs = openedMs + Math.max(1, Number(trade.durationMinutes || 1)) * 60 * 1000;
             }
           }
 
-          // If still missing/NaN, calculate from openedAt + durationMinutes
-          if (!expiryMs || isNaN(expiryMs) || expiryMs <= 0) {
-            const openedMs = t.openedAt ? new Date(t.openedAt).getTime() : 0;
-            if (openedMs > 0 && !isNaN(openedMs)) {
-              expiryMs = openedMs + (t.durationMinutes || 1) * 60 * 1000;
-            }
-          }
+          const openedMs = trade.openedAt ? new Date(trade.openedAt).getTime() : 0;
+          const isFreshTrade = openedMs > 0 && nowMs - openedMs < 10000;
+          const isExpired = !isFreshTrade && expiryMs > 0 && Number.isFinite(expiryMs) && nowMs >= expiryMs;
 
-          // Protection: never auto-expire a trade opened less than 10 seconds ago
-          const openedTime = t.openedAt ? new Date(t.openedAt).getTime() : 0;
-          const isFreshTrade = openedTime > 0 && (nowMs - openedTime < 10000);
+          const targetCoin = coins.find((coin) => coin.symbol === trade.symbol);
+          const currentPrice = targetCoin ? targetCoin.price : trade.currentPrice;
+          const entryPrice = Number(trade.entryPrice || 0);
+          const positionSize = Number(trade.positionSize || 0);
+          const rawPnl = entryPrice > 0
+            ? trade.type === 'BUY'
+              ? ((currentPrice - entryPrice) / entryPrice) * positionSize
+              : ((entryPrice - currentPrice) / entryPrice) * positionSize
+            : 0;
+          const livePnl = Number(rawPnl.toFixed(2));
+          const livePnlPercent = trade.margin > 0
+            ? Number(((livePnl / trade.margin) * 100).toFixed(2))
+            : 0;
 
-          const isExpired = !isFreshTrade && typeof expiryMs === 'number' && expiryMs > 0 && !Number.isNaN(expiryMs) && nowMs >= expiryMs;
-
-          const targetCoin = coins.find((c) => c.symbol === t.symbol);
-          const curPrice = targetCoin ? targetCoin.price : t.currentPrice;
-
-          let pnl = 0;
-          if (t.type === 'BUY') {
-            pnl = ((curPrice - t.entryPrice) / t.entryPrice) * t.positionSize;
-          } else {
-            pnl = ((t.entryPrice - curPrice) / t.entryPrice) * t.positionSize;
-          }
-          const pnlPercent = (pnl / t.margin) * 100;
-
-          if (isExpired) {
-            hasExpired = true;
-
-            let finalExitPrice = curPrice;
-            let finalPnl = pnl;
-            let finalPnlPercent = pnlPercent;
-
-            if (t.scheduledOutcome === 'WIN') {
-              const winPct = t.scheduledPercent ?? 35;
-              finalPnl = Number((t.margin * (winPct / 100)).toFixed(2));
-              finalPnlPercent = winPct;
-              if (t.type === 'BUY') {
-                finalExitPrice = Number((t.entryPrice * (1 + (winPct / 100) / t.leverage)).toFixed(t.entryPrice > 100 ? 2 : 4));
-              } else {
-                finalExitPrice = Number((t.entryPrice * (1 - (winPct / 100) / t.leverage)).toFixed(t.entryPrice > 100 ? 2 : 4));
-              }
-            } else if (t.scheduledOutcome === 'LOSS') {
-              const lossPct = t.scheduledPercent ?? 100;
-              finalPnl = -Number((t.margin * (lossPct / 100)).toFixed(2));
-              finalPnlPercent = -lossPct;
-              if (t.type === 'BUY') {
-                finalExitPrice = Number((t.entryPrice * (1 - (lossPct / 100) / t.leverage)).toFixed(t.entryPrice > 100 ? 2 : 4));
-              } else {
-                finalExitPrice = Number((t.entryPrice * (1 + (lossPct / 100) / t.leverage)).toFixed(t.entryPrice > 100 ? 2 : 4));
-              }
+          if (isExpired && isFirebaseConfigured()) {
+            const lastAttempt = lastExpirySettlementAttemptRef.current[trade.id] || 0;
+            if (nowMs - lastAttempt >= 5000) {
+              // Prevent multiple tabs/ticks from racing. Firestore transaction is also
+              // idempotent, so the first successful close can credit the margin only once.
+              lastExpirySettlementAttemptRef.current[trade.id] = nowMs;
+              void settleFirebaseTradeAtomically(trade.id, {
+                marketPrice: currentPrice,
+                respectScheduledOutcome: true,
+              }).then((result) => {
+                setTrades((current) => current.map((item) =>
+                  item.id === result.trade.id ? result.trade : item
+                ));
+                setUsers((current) => current.map((user) =>
+                  user.id === result.userId
+                    ? { ...user, tradingBalance: result.tradingBalance }
+                    : user
+                ));
+              }).catch((error) => {
+                console.error('[Firebase Trade] Expiry transaction failed; trade remains open for retry:', error, trade.id);
+              });
             }
 
-            const finalReturn = Math.max(0, Number((t.margin + finalPnl).toFixed(2)));
-            payouts.push({ userId: t.userId, returnAmount: finalReturn });
-
-            const closedTradeItem: Trade = {
-              ...t,
-              currentPrice: finalExitPrice,
-              exitPrice: finalExitPrice,
-              pnl: Number(finalPnl.toFixed(2)),
-              pnlPercent: Number(finalPnlPercent.toFixed(2)),
-              status: 'CLOSED' as const,
-              closedAt: now.toISOString().replace('T', ' ').slice(0, 19),
-            };
-            if (isFirebaseConfigured()) {
-              void saveFirebaseDocument('trades', closedTradeItem.id, closedTradeItem)
-                .catch((e) => console.warn('[Firebase Trade] Auto-close sync notice:', e));
-            }
-            return closedTradeItem;
-          }
-
-          const livePnl = Number(pnl.toFixed(2));
-          const livePnlPercent = Number(pnlPercent.toFixed(2));
-          // Persist the live market snapshot every 10 seconds. Realtime sends the
-          // changed trade row to other devices without reloading the full trade table.
-          const lastSyncedAt = lastTradeCloudSyncRef.current[t.id] || 0;
-          if (isFirebaseConfigured() && nowMs - lastSyncedAt >= 10000) {
-            lastTradeCloudSyncRef.current[t.id] = nowMs;
-            void saveFirebaseDocument('trades', t.id, {
-              ...t,
-              currentPrice: curPrice,
+            // Keep the customer UI current until Firestore confirms the close.
+            return {
+              ...trade,
+              currentPrice,
               pnl: livePnl,
               pnlPercent: livePnlPercent,
-            }).catch((error) => console.warn('[Firebase Trade] Live snapshot not saved:', error, t.id));
+            };
+          }
+
+          // Persist only live-price fields. Never resend stale status/scheduledOutcome
+          // fields from a browser snapshot, which could undo an Admin settlement.
+          const lastSyncedAt = lastTradeCloudSyncRef.current[trade.id] || 0;
+          if (
+            isFirebaseConfigured() &&
+            nowMs - lastSyncedAt >= 10000
+          ) {
+            lastTradeCloudSyncRef.current[trade.id] = nowMs;
+            void saveFirebaseDocument('trades', trade.id, {
+              currentPrice,
+              pnl: livePnl,
+              pnlPercent: livePnlPercent,
+            }).catch((error) => console.warn('[Firebase Trade] Live price snapshot not saved:', error, trade.id));
           }
 
           return {
-            ...t,
-            currentPrice: curPrice,
+            ...trade,
+            currentPrice,
             pnl: livePnl,
             pnlPercent: livePnlPercent,
           };
         });
-
-        if (hasExpired && payouts.length > 0) {
-          setTimeout(() => {
-            setUsers((prevUsers) =>
-              prevUsers.map((u) => {
-                const userPayouts = payouts.filter((p) => p.userId === u.id);
-                if (userPayouts.length > 0) {
-                  const totalReturn = userPayouts.reduce((sum, p) => sum + p.returnAmount, 0);
-                  const updatedTradingBalance = Number((u.tradingBalance + totalReturn).toFixed(2));
-
-                  // Margin was deducted when the trade opened; return margin + PnL here.
-                  if (isFirebaseConfigured()) {
-                    void saveFirebaseDocument('users', u.id, { tradingBalance: updatedTradingBalance })
-                      .catch((error) => console.warn('[Firebase Balance] Trade expiry balance sync failed:', error));
-                  }
-
-                  return {
-                    ...u,
-                    tradingBalance: updatedTradingBalance,
-                  };
-                }
-                return u;
-              })
-            );
-          }, 0);
-        }
-
-        return updated;
       });
     }, 500);
 
     return () => clearInterval(timer);
-  }, [coins]);
+  }, [coins, currentUserId]);
 
   const switchUser = (userId: string) => {
     const user = users.find((u) => u.id === userId);

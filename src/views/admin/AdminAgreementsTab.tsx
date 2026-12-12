@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { CustomerAgreementStatus } from '../../types';
-import { FileText, Save, CheckCircle2, UserRound, History } from 'lucide-react';
+import { FileText, Save, UserRound, History } from 'lucide-react';
 
 const statusOptions: Array<{
   value: CustomerAgreementStatus;

@@ -34,6 +34,7 @@ import { compressImageFile } from '../utils/imageCompressor';
 export const AccountView: React.FC = () => {
   const {
     currentUser,
+    customerAgreements,
     balanceAdjustments,
     setIsSupportOpen,
     setIsDepositModalOpen,
@@ -170,6 +171,16 @@ export const AccountView: React.FC = () => {
 
   // User's withdrawals
   const userWithdrawals = withdrawalRequests.filter((w) => w.userId === currentUser.id);
+  const myAgreements = customerAgreements
+    .filter((agreement) => agreement.userId === currentUser.id)
+    .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+
+  const agreementStatusStyle = (status: string) => {
+    if (status === 'pending') return 'border-rose-500/40 bg-rose-500/10 text-rose-300';
+    if (status === 'running') return 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300';
+    if (status === 'success') return 'border-green-500/40 bg-green-500/10 text-green-300';
+    return 'border-slate-500/40 bg-slate-500/10 text-slate-300';
+  };
 
   const handleWithdrawSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -469,7 +480,7 @@ export const AccountView: React.FC = () => {
               <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-purple-400 transition-colors" />
             </button>
 
-            {/* Agreement: customer can only view the Admin-published notice and status. */}
+            {/* Customer Agreement */}
             <button
               onClick={() => setActiveSubView('agreement')}
               className="w-full px-5 py-4 flex items-center justify-between hover:bg-[#151a28] transition-colors text-left group cursor-pointer"
@@ -478,14 +489,9 @@ export const AccountView: React.FC = () => {
                 <div className="w-8 h-8 rounded-xl bg-purple-500/15 border border-purple-500/30 text-purple-400 flex items-center justify-center group-hover:scale-105 transition-transform">
                   <FileText className="w-4 h-4 text-purple-300" />
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold text-slate-200 group-hover:text-purple-300 transition-colors">
-                    Agreement
-                  </span>
-                  <span className="text-[10px] bg-purple-500/15 text-purple-300 border border-purple-500/30 px-1.5 py-0.5 rounded font-medium">
-                    Admin Notice
-                  </span>
-                </div>
+                <span className="text-sm font-semibold text-slate-200 group-hover:text-purple-300 transition-colors">
+                  Agreement
+                </span>
               </div>
               <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-purple-400 transition-colors" />
             </button>
@@ -1130,51 +1136,73 @@ export const AccountView: React.FC = () => {
         </div>
       )}
 
-      {/* SUBVIEW: AGREEMENT — read-only Admin-published content */}
+      {/* SUBVIEW: CUSTOMER AGREEMENT HISTORY — read-only */}
       {activeSubView === 'agreement' && (
         <div className="bg-[#10141f] border border-[#1e2538] rounded-2xl p-5 sm:p-7 shadow-xl space-y-5">
           <div className="flex items-center justify-between border-b border-[#1c2336] pb-4 gap-3">
-            <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-              <FileText className="w-5 h-5 text-purple-400" />
-              Agreement
-            </h3>
+            <div>
+              <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                <FileText className="w-5 h-5 text-purple-400" />
+                Agreement
+              </h3>
+              <p className="mt-1 text-[11px] text-slate-400">Your assigned agreements and their status history.</p>
+            </div>
             <button
               type="button"
               onClick={() => setActiveSubView('menu')}
               className="text-xs text-amber-400 hover:underline cursor-pointer whitespace-nowrap"
             >
-              ← Back to Account
+              ← Back
             </button>
           </div>
 
-          <div className="rounded-xl border border-[#29364e] bg-[#141a26] p-4 sm:p-5 space-y-3">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Official Agreement</p>
-            <h2 className="text-lg sm:text-xl font-extrabold text-white break-words">
-              {systemSettings.agreementHeading?.trim() || 'Agreement'}
-            </h2>
-            <div className="min-h-24 text-sm leading-7 text-slate-300 whitespace-pre-wrap break-words">
-              {systemSettings.agreementText?.trim() || 'No Agreement details have been published by Admin yet.'}
+          {myAgreements.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[#344158] bg-[#141a26] px-4 py-12 text-center">
+              <FileText className="mx-auto h-8 w-8 text-slate-500" />
+              <p className="mt-3 text-sm font-semibold text-slate-300">No agreements available</p>
+              <p className="mt-1 text-xs text-slate-500">There are no agreements assigned to your account yet.</p>
             </div>
-          </div>
-
-          <div className={`rounded-xl border p-4 sm:p-5 ${systemSettings.agreementStatus === 'pending'
-            ? 'border-rose-500/40 bg-rose-500/10'
-            : systemSettings.agreementStatus === 'closed'
-              ? 'border-slate-500/40 bg-slate-500/10'
-              : 'border-emerald-500/40 bg-emerald-500/10'
-          }`}>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Current Status</p>
-            <div className={`mt-1 text-2xl sm:text-3xl font-black uppercase tracking-wide ${systemSettings.agreementStatus === 'pending'
-              ? 'text-rose-400'
-              : systemSettings.agreementStatus === 'closed'
-                ? 'text-slate-300'
-                : 'text-emerald-400'
-            }`}>
-              {(systemSettings.agreementStatus || 'pending').toUpperCase()}
+          ) : (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">Agreement History</h4>
+                <span className="text-[10px] text-slate-500">{myAgreements.length} record{myAgreements.length === 1 ? '' : 's'}</span>
+              </div>
+              {myAgreements.map((agreement, index) => (
+                <article key={agreement.id} className="rounded-xl border border-[#29364e] bg-[#141a26] p-4 sm:p-5 space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[10px] uppercase tracking-widest text-slate-500">Agreement {myAgreements.length - index}</p>
+                      <h4 className="mt-1 break-words text-base font-bold text-white">{agreement.heading}</h4>
+                    </div>
+                    <span className={`shrink-0 rounded-lg border px-3 py-1.5 text-xs font-extrabold uppercase tracking-wide ${agreementStatusStyle(agreement.status)}`}>
+                      {agreement.status}
+                    </span>
+                  </div>
+                  <div className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-300">
+                    {agreement.details}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#273149] pt-3 text-[10px] text-slate-500">
+                    <span>Published: {agreement.createdAt ? new Date(agreement.createdAt).toLocaleString() : '—'}</span>
+                    <span>Last updated: {agreement.updatedAt ? new Date(agreement.updatedAt).toLocaleString() : '—'}</span>
+                  </div>
+                  {Array.isArray(agreement.statusHistory) && agreement.statusHistory.length > 1 && (
+                    <details className="rounded-lg border border-[#29364e] bg-[#101725] px-3 py-2">
+                      <summary className="cursor-pointer text-[11px] font-semibold text-slate-300">View status history</summary>
+                      <div className="mt-3 space-y-2">
+                        {agreement.statusHistory.map((entry, entryIndex) => (
+                          <div key={`${agreement.id}-status-${entryIndex}`} className="flex items-center justify-between gap-3 text-[10px]">
+                            <span className={`font-bold uppercase ${entry.status === 'pending' ? 'text-rose-300' : entry.status === 'closed' ? 'text-slate-300' : 'text-emerald-300'}`}>{entry.status}</span>
+                            <span className="text-right text-slate-500">{entry.changedAt ? new Date(entry.changedAt).toLocaleString() : ''}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  )}
+                </article>
+              ))}
             </div>
-          </div>
-
-          <p className="text-[10px] text-slate-500">This Agreement notice is published by Admin. Customers can view it but cannot edit its text or status.</p>
+          )}
         </div>
       )}
 

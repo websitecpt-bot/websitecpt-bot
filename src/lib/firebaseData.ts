@@ -212,6 +212,22 @@ export const settleFirebaseTradeAtomically = async (
   });
 };
 
+/** Update a live price snapshot only while the Firestore trade is still OPEN. */
+export const updateOpenFirebaseTradeSnapshot = async (
+  tradeId: string,
+  snapshot: { currentPrice: number; pnl: number; pnlPercent: number }
+): Promise<boolean> => {
+  const database = getDatabase();
+  return runTransaction(database, async (transaction) => {
+    const tradeRef = doc(database, 'trades', tradeId);
+    const tradeSnapshot = await transaction.get(tradeRef);
+    if (!tradeSnapshot.exists()) return false;
+    if (tradeSnapshot.data().status !== 'OPEN') return false;
+    transaction.update(tradeRef, snapshot);
+    return true;
+  });
+};
+
 /** Save an Admin-scheduled outcome without rewriting other live trade fields. */
 export const scheduleFirebaseTradeOutcome = async (
   tradeId: string,

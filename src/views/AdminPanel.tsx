@@ -60,6 +60,7 @@ export const AdminPanel: React.FC = () => {
   const {
     setActiveTab,
     supportTickets,
+    customerAgreements,
     depositRequests,
     withdrawalRequests,
     trades,
@@ -94,6 +95,7 @@ export const AdminPanel: React.FC = () => {
   // Guard the Admin entry view against incomplete legacy/local cache records.
   const safeUsers = (Array.isArray(users) ? users : []).filter((item) => item && typeof item === 'object');
   const safeSupportTickets = (Array.isArray(supportTickets) ? supportTickets : []).filter((item) => item && typeof item === 'object');
+  const safeCustomerAgreements = (Array.isArray(customerAgreements) ? customerAgreements : []).filter((item) => item && typeof item === 'object');
   const safeDeposits = (Array.isArray(depositRequests) ? depositRequests : []).filter((item) => item && typeof item === 'object');
   const safeWithdrawals = (Array.isArray(withdrawalRequests) ? withdrawalRequests : []).filter((item) => item && typeof item === 'object');
   const safeTrades = (Array.isArray(trades) ? trades : []).filter((item) => item && typeof item === 'object');
@@ -120,7 +122,7 @@ export const AdminPanel: React.FC = () => {
   const newCustomerCount = activeCustomerAccounts.filter(isRecentCustomer).length;
   const existingCustomerCount = activeCustomerAccounts.length - newCustomerCount;
   const archivedCustomerCount = customerAccounts.length - activeCustomerAccounts.length;
-  const runningAgreementCount = safeSupportTickets.reduce((count, ticket) => count + (Array.isArray(ticket.messages) ? ticket.messages : []).filter((message) => message && message.isAgreementEvent && message.agreementData?.status === 'active').length, 0);
+  const runningAgreementCount = safeCustomerAgreements.filter((agreement) => agreement.status === 'running').length;
 
   const handleAdminLogin = (e: React.FormEvent) => {
     e.preventDefault();

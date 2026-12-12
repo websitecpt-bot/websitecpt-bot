@@ -46,6 +46,29 @@ export interface Trade {
   scheduledPercent?: number;
 }
 
+export type CustomerAgreementStatus = 'pending' | 'running' | 'success' | 'closed';
+
+export interface CustomerAgreementStatusEntry {
+  status: CustomerAgreementStatus;
+  changedAt: string;
+  changedBy: string;
+}
+
+export interface CustomerAgreement {
+  id: string;
+  userId: string;
+  userName: string;
+  uid: string;
+  heading: string;
+  details: string;
+  status: CustomerAgreementStatus;
+  createdAt: string;
+  createdBy: string;
+  updatedAt: string;
+  updatedBy: string;
+  statusHistory: CustomerAgreementStatusEntry[];
+}
+
 export interface AgreementAdminRecord {
   id: string;
   userId: string;
@@ -191,10 +214,6 @@ export interface SystemSettings {
   maxLeverageLimit: number;
   maintenanceMode: boolean;
   marketDataSource: 'live_stream' | 'simulated';
-  // Admin-published, read-only Agreement panel shown in each customer's Account page.
-  agreementHeading?: string;
-  agreementText?: string;
-  agreementStatus?: 'pending' | 'running' | 'success' | 'closed';
 }
 
 export interface ClientTradingAgreement {

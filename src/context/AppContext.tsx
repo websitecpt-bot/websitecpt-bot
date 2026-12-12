@@ -16,6 +16,8 @@ import {
   Language,
   ClientTradingAgreement,
   AgreementAdminRecord,
+  CustomerAgreement,
+  CustomerAgreementStatus,
 } from '../types';
 import {
   initialUsers,

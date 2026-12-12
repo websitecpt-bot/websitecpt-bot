@@ -37,7 +37,7 @@ const AppContent: React.FC = () => {
       } else if (path === '/login' || path === '/register') {
         setActiveTab('login');
       } else if (path === '/agreement') {
-        setActiveTab('agreement');
+        setActiveTab('account');
       } else if (path === '/' && !isUserLoggedIn) {
         setActiveTab('login');
       }
@@ -49,7 +49,7 @@ const AppContent: React.FC = () => {
   // Public access is restored: visitors can reach Login/Register and existing users can use the platform.
   // Keep the maintenance screen disabled during the Firebase integration checks.
   const isMaintenanceActive = false;
-  const showHeader = isUserLoggedIn && activeTab !== 'login' && activeTab !== 'admin' && activeTab !== 'agreement' && !isMaintenanceActive;
+  const showHeader = isUserLoggedIn && activeTab !== 'login' && activeTab !== 'admin' && !isMaintenanceActive;
 
   return (
     <div className="app-shell min-h-screen bg-[#0b0e14] text-slate-100 flex flex-col font-sans">
@@ -84,7 +84,7 @@ const AppContent: React.FC = () => {
       <TransferModal />
 
       {/* Mobile Bottom Navigation Bar (Matching screenshot: Home, Market, Trade, History, Account) */}
-      {isUserLoggedIn && activeTab !== 'admin' && activeTab !== 'login' && activeTab !== 'agreement' && !isMaintenanceActive && (
+      {isUserLoggedIn && activeTab !== 'admin' && activeTab !== 'login' && !isMaintenanceActive && (
         <nav
           aria-label="Mobile Navigation"
           className="mobile-bottom-nav md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0c1017]/95 backdrop-blur-lg border-t border-[#1a2234] py-2 px-3 flex items-center justify-around select-none shadow-[0_-4px_25px_rgba(0,0,0,0.6)]"

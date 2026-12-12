@@ -32,7 +32,8 @@ export const AdminLiveTradingTab: React.FC = () => {
   } | null>(null);
   const [customPercentInput, setCustomPercentInput] = useState<number>(35);
   const [settleImmediately, setSettleImmediately] = useState<boolean>(false);
-  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<{ success: boolean; message: string } | null>(null);
+  const [isApplyingOutcome, setIsApplyingOutcome] = useState(false);
 
   // Filter only active running trades
   const openTrades = trades.filter((t) => t.status === 'OPEN');
@@ -64,22 +65,24 @@ export const AdminLiveTradingTab: React.FC = () => {
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const handleApplyCustomOutcome = () => {
-    if (!customPercentModal) return;
+  const handleApplyCustomOutcome = async () => {
+    if (!customPercentModal || isApplyingOutcome) return;
     const { tradeId, mode } = customPercentModal;
-    const pct = Number(customPercentInput) || 35;
+    const pct = Number.isFinite(Number(customPercentInput)) ? Math.max(0, Number(customPercentInput)) : 35;
 
-    if (settleImmediately) {
-      adminSettleTrade(tradeId, mode, pct);
-      setActionNotice(`Trade #${tradeId} immediately settled as ${mode} (${pct}%)!`);
-    } else {
-      setTradeOutcome(tradeId, mode, pct);
-      setActionNotice(`Scheduled ${mode} (+${pct}%) on Trade #${tradeId} when duration ends.`);
+    setIsApplyingOutcome(true);
+    setActionNotice(null);
+    const result = settleImmediately
+      ? await adminSettleTrade(tradeId, mode, pct)
+      : await setTradeOutcome(tradeId, mode, pct);
+
+    setActionNotice(result);
+    setIsApplyingOutcome(false);
+    if (result.success) {
+      setCustomPercentModal(null);
+      setSettleImmediately(false);
     }
-
-    setCustomPercentModal(null);
-    setSettleImmediately(false);
-    setTimeout(() => setActionNotice(null), 4000);
+    setTimeout(() => setActionNotice(null), 6000);
   };
 
   return (
@@ -100,9 +103,14 @@ export const AdminLiveTradingTab: React.FC = () => {
         </div>
 
         {actionNotice && (
-          <div className="bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs px-3 py-1.5 rounded-xl flex items-center gap-2 animate-in fade-in">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-            <span>{actionNotice}</span>
+          <div className={`text-xs px-3 py-1.5 rounded-xl flex items-center gap-2 animate-in fade-in border ${actionNotice.success
+            ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+            : 'bg-rose-500/15 border-rose-500/30 text-rose-300'
+          }`}>
+            {actionNotice.success
+              ? <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+              : <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />}
+            <span>{actionNotice.message}</span>
           </div>
         )}
       </div>
@@ -297,10 +305,10 @@ export const AdminLiveTradingTab: React.FC = () => {
                         <div className="flex items-center justify-end gap-1.5">
                           {/* Win 35% Quick Button */}
                           <button
-                            onClick={() => {
-                              setTradeOutcome(trade.id, 'WIN', 35);
-                              setActionNotice(`Scheduled 35% Win for ${trade.userName} on #${trade.id}`);
-                              setTimeout(() => setActionNotice(null), 3000);
+                            onClick={async () => {
+                              const result = await setTradeOutcome(trade.id, 'WIN', 35);
+                              setActionNotice(result);
+                              setTimeout(() => setActionNotice(null), 6000);
                             }}
                             className={`px-2 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer shadow-sm ${
                               isScheduledWin && scheduledPct === 35
@@ -330,10 +338,10 @@ export const AdminLiveTradingTab: React.FC = () => {
 
                           {/* Loss Button */}
                           <button
-                            onClick={() => {
-                              setTradeOutcome(trade.id, 'LOSS', 100);
-                              setActionNotice(`Scheduled Loss for ${trade.userName} on #${trade.id}`);
-                              setTimeout(() => setActionNotice(null), 3000);
+                            onClick={async () => {
+                              const result = await setTradeOutcome(trade.id, 'LOSS', 100);
+                              setActionNotice(result);
+                              setTimeout(() => setActionNotice(null), 6000);
                             }}
                             className={`px-2 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer shadow-sm ${
                               isScheduledLoss
@@ -347,12 +355,12 @@ export const AdminLiveTradingTab: React.FC = () => {
 
                           {/* Instant Settle Now Button */}
                           <button
-                            onClick={() => {
+                            onClick={async () => {
                               const outcome = isScheduledLoss ? 'LOSS' : 'WIN';
                               const pct = isScheduledLoss ? scheduledPct : (isScheduledWin ? scheduledPct : 35);
-                              adminSettleTrade(trade.id, outcome, pct);
-                              setActionNotice(`Instantly settled #${trade.id} as ${outcome} (${pct}%)!`);
-                              setTimeout(() => setActionNotice(null), 3000);
+                              const result = await adminSettleTrade(trade.id, outcome, pct);
+                              setActionNotice(result);
+                              setTimeout(() => setActionNotice(null), 6000);
                             }}
                             className="bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-black font-extrabold text-xs px-2.5 py-1 rounded-lg cursor-pointer shadow-sm shadow-amber-500/20 whitespace-nowrap ml-1"
                             title="Settle trade right now"
@@ -546,9 +554,10 @@ export const AdminLiveTradingTab: React.FC = () => {
               <button
                 type="button"
                 onClick={handleApplyCustomOutcome}
-                className="flex-1 bg-gradient-to-r from-cyan-400 to-sky-400 hover:from-cyan-300 hover:to-sky-300 text-black py-2.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer shadow-lg shadow-cyan-500/20"
+                disabled={isApplyingOutcome}
+                className="flex-1 bg-gradient-to-r from-cyan-400 to-sky-400 hover:from-cyan-300 hover:to-sky-300 text-black py-2.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer shadow-lg shadow-cyan-500/20 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {settleImmediately ? 'Settle Trade Now' : 'Save Scheduled Outcome'}
+                {isApplyingOutcome ? 'Saving...' : settleImmediately ? 'Settle Trade Now' : 'Save Scheduled Outcome'}
               </button>
             </div>
           </div>

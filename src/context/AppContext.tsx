@@ -2601,8 +2601,14 @@ if (!save.success) {
     setSystemSettings(updated);
 
     try {
-      await saveFirebaseDocument('systemSettings', 'global', updated);
-      logAuditAction('SETTINGS_UPDATED', 'Agreement Display', 'Admin updated the customer-facing Agreement heading, text or status.');
+      // Merge only the fields being changed so an older local cache cannot overwrite
+      // unrelated platform settings already stored in the same global document.
+      await saveFirebaseDocument('systemSettings', 'global', newSettings);
+      logAuditAction(
+        'SETTINGS_UPDATED',
+        'Platform Settings',
+        `Updated settings: ${Object.keys(newSettings).join(', ')}.`
+      );
       return { success: true, message: 'Agreement settings saved successfully.' };
     } catch (error) {
       setSystemSettings(previous);

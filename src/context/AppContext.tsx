@@ -32,7 +32,7 @@ import {
   OFFICIAL_REFERRAL_CODES,
 } from '../data/initialData';
 import { registerWithFirebase, loginOrMigrateWithFirebase, updateFirebasePassword, logoutFromFirebase } from '../lib/firebaseAuth';
-import { saveFirebaseDocument, deleteFirebaseDocument, subscribeFirebaseCollection, fetchFirebaseCollection } from '../lib/firebaseData';
+import { saveFirebaseDocument, deleteFirebaseDocument, subscribeFirebaseCollection, fetchFirebaseCollection, settleFirebaseTradeAtomically, scheduleFirebaseTradeOutcome } from '../lib/firebaseData';
 import { isFirebaseConfigured } from '../lib/firebase';
 
 interface AppContextType {
@@ -106,9 +106,9 @@ interface AppContextType {
     margin: number;
     durationMinutes: number;
   }) => Promise<{ success: boolean; message: string }>;
-  closeTrade: (tradeId: string) => void;
-  setTradeOutcome: (tradeId: string, outcome: 'WIN' | 'LOSS' | null, percent?: number) => void;
-  adminSettleTrade: (tradeId: string, outcome: 'WIN' | 'LOSS', percent?: number) => void;
+  closeTrade: (tradeId: string) => Promise<void>;
+  setTradeOutcome: (tradeId: string, outcome: 'WIN' | 'LOSS' | null, percent?: number) => Promise<{ success: boolean; message: string }>;
+  adminSettleTrade: (tradeId: string, outcome: 'WIN' | 'LOSS', percent?: number) => Promise<{ success: boolean; message: string }>;
 
   // Support system & Real-time Presence
   supportTickets: SupportTicket[];
@@ -1561,145 +1561,108 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { success: true, message: `Trade opened successfully for ${symbol}!` };
   };
 
-  const closeTrade = (tradeId: string) => {
-    const trade = trades.find((t) => t.id === tradeId);
-    if (!trade || trade.status !== 'OPEN') return;
-
-    const targetCoin = coins.find((c) => c.symbol === trade.symbol);
-    const curPrice = targetCoin ? targetCoin.price : trade.currentPrice;
-
-    let pnl = 0;
-    if (trade.type === 'BUY') {
-      pnl = ((curPrice - trade.entryPrice) / trade.entryPrice) * trade.positionSize;
-    } else {
-      pnl = ((trade.entryPrice - curPrice) / trade.entryPrice) * trade.positionSize;
-    }
-    const pnlPercent = (pnl / trade.margin) * 100;
-    const finalReturn = Math.max(0, trade.margin + pnl);
-    // Always credit the owner of this trade, never whichever account happens to be
-    // logged in on this browser (Admin may be viewing/closing another customer's trade).
-    const tradeOwner = users.find((u) => u.id === trade.userId);
-    if (!tradeOwner) {
-      console.error('[Trade settlement] Owner not found; refusing to credit the wrong account.', trade.userId);
-      return;
-    }
-    const updatedBal = Number((tradeOwner.tradingBalance + finalReturn).toFixed(2));
-
-    // Return the margin and realized P/L to the actual trade owner.
-    setUsers((prev) =>
-      prev.map((u) =>
-        u.id === trade.userId
-          ? { ...u, tradingBalance: updatedBal }
-          : u
-      )
-    );
-
-    const closedTrade: Trade = {
-      ...trade,
-      status: 'CLOSED',
-      exitPrice: curPrice,
-      pnl: Number(pnl.toFixed(2)),
-      pnlPercent: Number(pnlPercent.toFixed(2)),
-      closedAt: new Date().toISOString().replace('T', ' ').substring(0, 19),
-    };
-
-    // Mark trade closed
-    setTrades((prev) =>
-      prev.map((t) => (t.id === tradeId ? closedTrade : t))
-    );
-
-    void Promise.all([
-      saveFirebaseDocument('trades', closedTrade.id, closedTrade),
-      saveFirebaseDocument('users', trade.userId, { tradingBalance: updatedBal }),
-    ]).catch((error) => console.warn('[Firebase Trade] Close/settlement sync failed:', error));
-  };
-
-  const setTradeOutcome = (tradeId: string, outcome: 'WIN' | 'LOSS' | null, percent: number = 35) => {
-    setTrades((prev) =>
-      prev.map((t) =>
-        t.id === tradeId
-          ? {
-              ...t,
-              scheduledOutcome: outcome,
-              scheduledPercent: percent,
-            }
-          : t
-      )
-    );
-    const target = trades.find((t) => t.id === tradeId);
-    if (target) {
-      void saveFirebaseDocument('trades', target.id, {
-        ...target,
-        scheduledOutcome: outcome,
-        scheduledPercent: percent,
-      }).catch((error) => console.warn('[Firebase Trade] Outcome schedule sync failed:', error));
-    }
-  };
-
-  const adminSettleTrade = (tradeId: string, outcome: 'WIN' | 'LOSS', percent: number = 35) => {
-    const trade = trades.find((t) => t.id === tradeId);
-    if (!trade || trade.status !== 'OPEN') return;
-
-    let finalExitPrice = trade.currentPrice;
-    let finalPnl = 0;
-    let finalPnlPercent = 0;
-
-    if (outcome === 'WIN') {
-      finalPnl = Number((trade.margin * (percent / 100)).toFixed(2));
-      finalPnlPercent = percent;
-      if (trade.type === 'BUY') {
-        finalExitPrice = Number((trade.entryPrice * (1 + (percent / 100) / trade.leverage)).toFixed(trade.entryPrice > 100 ? 2 : 4));
-      } else {
-        finalExitPrice = Number((trade.entryPrice * (1 - (percent / 100) / trade.leverage)).toFixed(trade.entryPrice > 100 ? 2 : 4));
-      }
-    } else {
-      const lossPct = percent || 100;
-      finalPnl = -Number((trade.margin * (lossPct / 100)).toFixed(2));
-      finalPnlPercent = -lossPct;
-      if (trade.type === 'BUY') {
-        finalExitPrice = Number((trade.entryPrice * (1 - (lossPct / 100) / trade.leverage)).toFixed(trade.entryPrice > 100 ? 2 : 4));
-      } else {
-        finalExitPrice = Number((trade.entryPrice * (1 + (lossPct / 100) / trade.leverage)).toFixed(trade.entryPrice > 100 ? 2 : 4));
-      }
-    }
-
-    const finalReturn = Math.max(0, Number((trade.margin + finalPnl).toFixed(2)));
-
-    // Credit the actual owner of this trade and persist the balance in Firebase.
-    const tradeOwner = users.find((user) => user.id === trade.userId);
-    if (!tradeOwner) {
-      console.error('[Trade settlement] Owner not found; refusing to credit the wrong account.', trade.userId);
-      return;
-    }
-    const newTradingBal = Number(((tradeOwner.tradingBalance || 0) + finalReturn).toFixed(2));
-    setUsers((prev) => prev.map((user) =>
-      user.id === trade.userId ? { ...user, tradingBalance: newTradingBal } : user
+  const applySettledTradeResult = (result: Awaited<ReturnType<typeof settleFirebaseTradeAtomically>>) => {
+    setTrades((previous) => previous.map((item) =>
+      item.id === result.trade.id ? result.trade : item
     ));
-    void saveFirebaseDocument('users', trade.userId, { tradingBalance: newTradingBal })
-      .catch((error) => console.warn('[Firebase Balance] Admin settlement sync failed:', error));
+    setUsers((previous) => previous.map((user) =>
+      user.id === result.userId
+        ? { ...user, tradingBalance: result.tradingBalance }
+        : user
+    ));
+  };
 
-    const closedTrade: Trade = {
-      ...trade,
-      status: 'CLOSED',
-      currentPrice: finalExitPrice,
-      exitPrice: finalExitPrice,
-      pnl: Number(finalPnl.toFixed(2)),
-      pnlPercent: Number(finalPnlPercent.toFixed(2)),
-      scheduledOutcome: outcome,
-      scheduledPercent: percent,
-      closedAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
-    };
+  const closeTrade = async (tradeId: string): Promise<void> => {
+    const trade = trades.find((item) => item.id === tradeId);
+    if (!trade || trade.status !== 'OPEN') return;
 
-    setTrades((prev) => prev.map((t) => (t.id === tradeId ? closedTrade : t)));
+    const targetCoin = coins.find((coin) => coin.symbol === trade.symbol);
+    const marketPrice = targetCoin ? targetCoin.price : trade.currentPrice;
 
-    void saveFirebaseDocument('trades', closedTrade.id, closedTrade)
-      .catch((error) => console.warn('[Firebase Trade] Admin settlement sync failed:', error));
+    try {
+      const result = await settleFirebaseTradeAtomically(tradeId, {
+        marketPrice,
+        respectScheduledOutcome: false,
+      });
+      applySettledTradeResult(result);
+    } catch (error) {
+      console.error('[Firebase Trade] Manual close failed:', error);
+    }
+  };
 
-    logAuditAction(
-      'ADMIN_SETTLE_TRADE',
-      `${trade.userName} (${trade.userId})`,
-      `Trade #${trade.id} settled as ${outcome} (${percent}% profit/loss) with Exit Price: $${finalExitPrice}`
-    );
+  const setTradeOutcome = async (
+    tradeId: string,
+    outcome: 'WIN' | 'LOSS' | null,
+    percent: number = 35
+  ): Promise<{ success: boolean; message: string }> => {
+    const target = trades.find((item) => item.id === tradeId);
+    if (!target || target.status !== 'OPEN') {
+      return { success: false, message: 'This trade is no longer open.' };
+    }
+
+    const safePercent = Number.isFinite(Number(percent)) ? Math.max(0, Number(percent)) : 0;
+    try {
+      await scheduleFirebaseTradeOutcome(tradeId, outcome, safePercent);
+      setTrades((previous) => previous.map((item) =>
+        item.id === tradeId
+          ? { ...item, scheduledOutcome: outcome, scheduledPercent: safePercent }
+          : item
+      ));
+      return {
+        success: true,
+        message: outcome
+          ? `Scheduled ${outcome} (${safePercent}%) for trade #${tradeId}.`
+          : `Scheduled outcome cleared for trade #${tradeId}.`,
+      };
+    } catch (error) {
+      console.error('[Firebase Trade] Outcome schedule failed:', error);
+      return {
+        success: false,
+        message: error instanceof Error ? error.message : 'Firebase could not save the scheduled outcome.',
+      };
+    }
+  };
+
+  const adminSettleTrade = async (
+    tradeId: string,
+    outcome: 'WIN' | 'LOSS',
+    percent: number = 35
+  ): Promise<{ success: boolean; message: string }> => {
+    const safePercent = Number.isFinite(Number(percent)) ? Math.max(0, Number(percent)) : 0;
+    try {
+      const result = await settleFirebaseTradeAtomically(tradeId, {
+        outcome,
+        percent: safePercent,
+        respectScheduledOutcome: false,
+      });
+
+      // Refresh local views even when another device already closed the trade.
+      applySettledTradeResult(result);
+
+      if (!result.settled) {
+        return {
+          success: false,
+          message: 'This trade was already closed. The existing result and balance have been refreshed.',
+        };
+      }
+
+      logAuditAction(
+        'ADMIN_SETTLE_TRADE',
+        `${result.trade.userName} (${result.userId})`,
+        `Trade #${tradeId} settled as ${outcome} (${safePercent}% P/L). Realized P/L: $${result.trade.pnl.toFixed(2)}. Customer trading balance: $${result.tradingBalance.toFixed(2)}.`
+      );
+
+      return {
+        success: true,
+        message: `Trade settled as ${outcome}. Realized P/L: $${result.trade.pnl.toFixed(2)}. Balance credited: $${result.tradingBalance.toFixed(2)}.`,
+      };
+    } catch (error) {
+      console.error('[Firebase Trade] Atomic Admin settlement failed:', error);
+      return {
+        success: false,
+        message: error instanceof Error ? error.message : 'Firebase could not settle this trade and update the customer balance.',
+      };
+    }
   };
 
   // Support System

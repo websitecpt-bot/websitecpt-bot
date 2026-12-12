@@ -1,30 +1,159 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { AgreementAdminRecord } from '../../types';
-import { FileText, Search, X } from 'lucide-react';
-type AgreementItem = { ticketId: string; record: AgreementAdminRecord };
+import { FileText, Save, CheckCircle2 } from 'lucide-react';
+
+type AgreementStatus = 'pending' | 'running' | 'success' | 'closed';
+
+const statusOptions: Array<{
+  value: AgreementStatus;
+  label: string;
+  selected: string;
+  idle: string;
+}> = [
+  {
+    value: 'pending',
+    label: 'Pending',
+    selected: 'border-rose-500 bg-rose-500 text-white shadow-lg shadow-rose-500/20',
+    idle: 'border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20',
+  },
+  {
+    value: 'running',
+    label: 'Running',
+    selected: 'border-emerald-400 bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-500/20',
+    idle: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20',
+  },
+  {
+    value: 'success',
+    label: 'Success',
+    selected: 'border-green-400 bg-green-500 text-slate-950 shadow-lg shadow-green-500/20',
+    idle: 'border-green-500/30 bg-green-500/10 text-green-300 hover:bg-green-500/20',
+  },
+  {
+    value: 'closed',
+    label: 'Closed',
+    selected: 'border-slate-400 bg-slate-500 text-white',
+    idle: 'border-slate-500/30 bg-slate-500/10 text-slate-300 hover:bg-slate-500/20',
+  },
+];
+
 export const AdminAgreementsTab: React.FC = () => {
- const { supportTickets, updateClientAgreementStatus } = useApp();
- const [query,setQuery]=useState(''); const [selected,setSelected]=useState<AgreementItem|null>(null);
- const [cancelTarget,setCancelTarget]=useState<AgreementItem|null>(null); const [cancelReason,setCancelReason]=useState(''); const [notice,setNotice]=useState('');
- const agreements=useMemo<AgreementItem[]>(()=>supportTickets.flatMap(ticket=>(ticket.messages||[]).filter(message=>message.isAgreementEvent&&message.agreementData).map(message=>({ticketId:ticket.id,record:message.agreementData!}))).sort((a,b)=>new Date(b.record.submittedAt).getTime()-new Date(a.record.submittedAt).getTime()),[supportTickets]);
- const filtered=agreements.filter(({record})=>{const q=query.trim().toLowerCase();return !q||[record.fullName,record.username,record.uid,record.agreementNumber].some(value=>value.toLowerCase().includes(q));});
- const statusStyle=(status:AgreementAdminRecord['status'])=>status==='active'?'border-emerald-500/30 bg-emerald-500/10 text-emerald-300':status==='completed'?'border-cyan-500/30 bg-cyan-500/10 text-cyan-300':'border-rose-500/30 bg-rose-500/10 text-rose-300';
- const complete=(item:AgreementItem)=>{const result=updateClientAgreementStatus(item.record.id,'completed');setNotice(result.message);if(result.success)setSelected(null);};
- const cancel=()=>{if(!cancelTarget||!cancelReason.trim())return;const result=updateClientAgreementStatus(cancelTarget.record.id,'cancelled',cancelReason.trim());setNotice(result.message);if(result.success){setCancelTarget(null);setCancelReason('');setSelected(null);}};
- return <div className="w-full min-w-0 space-y-4">
-  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><h2 className="text-lg font-bold text-white flex items-center gap-2"><FileText className="w-5 h-5 text-amber-400"/>Agreement Management</h2><p className="text-xs text-slate-400 mt-1">Review customer agreement summaries and manage running status.</p></div><div className="flex flex-wrap gap-2 text-[11px]"><span className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-emerald-300">Running: {agreements.filter(x=>x.record.status==='active').length}</span><span className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-cyan-300">Completed: {agreements.filter(x=>x.record.status==='completed').length}</span><span className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-rose-300">Cancelled: {agreements.filter(x=>x.record.status==='cancelled').length}</span></div></div>
-  {notice&&<div className="rounded-lg border border-cyan-500/20 bg-cyan-500/10 px-3 py-2 text-xs text-cyan-200">{notice}<button type="button" onClick={()=>setNotice('')} className="ml-2 underline">Dismiss</button></div>}
-  <div className="rounded-xl border border-[#273149] bg-[#111725] p-3"><div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search customer, UID or agreement ref..." className="w-full rounded-lg border border-[#29354d] bg-[#0b111d] py-2.5 pl-9 pr-3 text-xs text-white outline-none focus:border-amber-400"/></div></div>
-  <div className="overflow-hidden rounded-xl border border-[#273149] bg-[#111725]"><div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-b border-[#273149] px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400"><span>Customer / Agreement</span><span>Status</span></div>
-   {filtered.length===0?<div className="px-4 py-12 text-center text-xs text-slate-500">No agreement records found. New submissions will appear here through the existing Support Inbox sync.</div>:filtered.map(({record,ticketId})=><button key={record.id} type="button" onClick={()=>setSelected({record,ticketId})} className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-[#202a3d] px-4 py-3 text-left last:border-b-0 hover:bg-[#182235]"><span className="min-w-0"><span className="block truncate text-sm font-semibold text-white">{record.fullName} <span className="text-[10px] font-normal text-slate-500">· UID {record.uid}</span></span><span className="mt-1 block truncate font-mono text-[10px] text-slate-400">{record.agreementNumber} · {record.durationDays} days · ${record.tradeAmount.toLocaleString()} USD</span></span><span className={'rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase '+statusStyle(record.status)}>{record.status==='active'?'RUNNING':record.status}</span></button>)}
-  </div>
-  {selected&&<div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-3 sm:p-6" onClick={()=>setSelected(null)}><div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#2b3852] bg-[#101725] p-4 sm:p-6 shadow-2xl" onClick={e=>e.stopPropagation()}><div className="flex items-start justify-between gap-3 border-b border-[#26334a] pb-3"><div><h3 className="text-base font-bold text-white">Agreement Details</h3><p className="mt-1 font-mono text-[10px] text-amber-300">{selected.record.agreementNumber}</p></div><button type="button" onClick={()=>setSelected(null)} className="rounded-lg p-2 text-slate-400 hover:bg-[#202b3d]"><X className="w-4 h-4"/></button></div>
-   <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">{[['Customer',selected.record.fullName],['Username',selected.record.username],['UID',selected.record.uid],['Start Date',selected.record.startDate],['Duration',selected.record.durationDays+' days'],['End Date',selected.record.endDate],['Trade Amount','$'+selected.record.tradeAmount.toLocaleString()+' USD'],['Trading Purpose',selected.record.tradingPurpose],['Submitted',new Date(selected.record.submittedAt).toLocaleString()]].map(([label,value])=><div key={label} className="min-w-0 rounded-lg border border-[#29364e] bg-[#151f30] p-3"><span className="block text-[10px] text-slate-500">{label}</span><span className="mt-1 block break-words text-xs font-semibold text-white">{value}</span></div>)}</div>
-   <div className={'mt-4 rounded-lg border px-3 py-3 text-xs '+statusStyle(selected.record.status)}><strong className="uppercase">{selected.record.status==='active'?'RUNNING':selected.record.status}</strong>{selected.record.reviewedAt&&<p className="mt-1">Reviewed by {selected.record.reviewedBy||'Admin'} · {new Date(selected.record.reviewedAt).toLocaleString()}</p>}{selected.record.statusReason&&<p className="mt-1">Reason: {selected.record.statusReason}</p>}</div>
-   <p className="mt-3 text-[10px] leading-relaxed text-slate-500">For privacy, this Admin view syncs the agreement summary only. Identity document image, signature image, residential address and phone number remain in the customer's local agreement and are not copied into the shared Support Inbox record.</p>
-   {selected.record.status==='active'&&<div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={()=>setCancelTarget(selected)} className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs font-bold text-rose-300 hover:bg-rose-500/20">Cancel Agreement</button><button type="button" onClick={()=>complete(selected)} className="rounded-lg bg-emerald-500 px-4 py-2.5 text-xs font-bold text-black hover:bg-emerald-400">Mark Completed</button></div>}
-  </div></div>}
-  {cancelTarget&&<div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 p-3"><div className="w-full max-w-md rounded-2xl border border-rose-500/30 bg-[#111725] p-5"><h3 className="font-bold text-white">Cancel Agreement</h3><p className="mt-1 text-xs text-slate-400">Enter a reason. The customer will see the cancellation status.</p><textarea value={cancelReason} onChange={e=>setCancelReason(e.target.value)} rows={3} placeholder="Cancellation reason..." className="mt-3 w-full rounded-lg border border-[#33415c] bg-[#0b111d] p-3 text-xs text-white outline-none focus:border-rose-400"/><div className="mt-4 flex justify-end gap-2"><button type="button" onClick={()=>{setCancelTarget(null);setCancelReason('');}} className="rounded-lg px-3 py-2 text-xs text-slate-300 hover:bg-[#202b3d]">Back</button><button type="button" disabled={!cancelReason.trim()} onClick={cancel} className="rounded-lg bg-rose-500 px-4 py-2 text-xs font-bold text-white disabled:opacity-40">Confirm Cancel</button></div></div></div>}
- </div>;
+  const { systemSettings, updateSystemSettings } = useApp();
+  const [heading, setHeading] = useState(systemSettings.agreementHeading || '');
+  const [agreementText, setAgreementText] = useState(systemSettings.agreementText || '');
+  const [status, setStatus] = useState<AgreementStatus>(systemSettings.agreementStatus || 'pending');
+  const [isSaving, setIsSaving] = useState(false);
+  const [feedback, setFeedback] = useState<{ success: boolean; message: string } | null>(null);
+
+  useEffect(() => {
+    setHeading(systemSettings.agreementHeading || '');
+    setAgreementText(systemSettings.agreementText || '');
+    setStatus(systemSettings.agreementStatus || 'pending');
+  }, [systemSettings.agreementHeading, systemSettings.agreementText, systemSettings.agreementStatus]);
+
+  const handleSave = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!heading.trim()) {
+      setFeedback({ success: false, message: 'Enter the Agreement heading first.' });
+      return;
+    }
+    if (!agreementText.trim()) {
+      setFeedback({ success: false, message: 'Enter the Agreement text first.' });
+      return;
+    }
+
+    setIsSaving(true);
+    setFeedback(null);
+    const result = await updateSystemSettings({
+      agreementHeading: heading.trim(),
+      agreementText: agreementText.trim(),
+      agreementStatus: status,
+    });
+    setFeedback(result);
+    setIsSaving(false);
+  };
+
+  const selectedStatus = statusOptions.find((option) => option.value === status) || statusOptions[0];
+
+  return (
+    <div className="w-full min-w-0 space-y-5">
+      <div>
+        <h2 className="flex items-center gap-2 text-lg font-bold text-white">
+          <FileText className="h-5 w-5 text-amber-400" />
+          Agreement Management
+        </h2>
+        <p className="mt-1 text-xs text-slate-400">
+          Publish the Agreement heading, details and status. Customers can view these details in Account only.
+        </p>
+      </div>
+
+      <form onSubmit={handleSave} className="space-y-4 rounded-xl border border-[#273149] bg-[#111725] p-4 sm:p-5">
+        <div className="space-y-1.5">
+          <label htmlFor="admin-agreement-heading" className="block text-xs font-semibold text-slate-300">
+            Agreement Heading
+          </label>
+          <input
+            id="admin-agreement-heading"
+            type="text"
+            maxLength={180}
+            value={heading}
+            onChange={(event) => setHeading(event.target.value)}
+            placeholder="Agreement with XXXXXXXXX"
+            className="w-full rounded-lg border border-[#29364e] bg-[#0b111d] px-3.5 py-3 text-sm text-white outline-none transition-colors focus:border-amber-400"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label htmlFor="admin-agreement-text" className="block text-xs font-semibold text-slate-300">
+            Agreement Details
+          </label>
+          <textarea
+            id="admin-agreement-text"
+            rows={7}
+            maxLength={12000}
+            value={agreementText}
+            onChange={(event) => setAgreementText(event.target.value)}
+            placeholder="Write the Agreement details that customers should be able to read..."
+            className="w-full resize-y rounded-lg border border-[#29364e] bg-[#0b111d] px-3.5 py-3 text-sm leading-6 text-white outline-none transition-colors focus:border-amber-400"
+          />
+        </div>
+
+        <div className="space-y-2">
+          <span className="block text-xs font-semibold text-slate-300">Agreement Status</span>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {statusOptions.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={status === option.value}
+                onClick={() => setStatus(option.value)}
+                className={`min-h-11 rounded-lg border px-3 py-2.5 text-xs font-extrabold uppercase tracking-wide transition-colors ${status === option.value ? option.selected : option.idle}`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-[10px] text-slate-500">Selected status: <strong className="uppercase text-slate-300">{selectedStatus.label}</strong></p>
+        </div>
+
+        {feedback && (
+          <div className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-xs ${feedback.success
+            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+            : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+          }`}>
+            {feedback.success && <CheckCircle2 className="h-4 w-4 shrink-0" />}
+            <span>{feedback.message}</span>
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={isSaving}
+          className="flex w-full items-center justify-center gap-2 rounded-lg bg-amber-400 px-4 py-3 text-sm font-extrabold text-slate-950 transition-colors hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Save className="h-4 w-4" />
+          {isSaving ? 'Saving Agreement...' : 'Save Agreement'}
+        </button>
+      </form>
+    </div>
+  );
 };

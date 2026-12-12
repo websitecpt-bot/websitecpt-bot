@@ -191,6 +191,10 @@ export interface SystemSettings {
   maxLeverageLimit: number;
   maintenanceMode: boolean;
   marketDataSource: 'live_stream' | 'simulated';
+  // Admin-published, read-only Agreement panel shown in each customer's Account page.
+  agreementHeading?: string;
+  agreementText?: string;
+  agreementStatus?: 'pending' | 'running' | 'success' | 'closed';
 }
 
 export interface ClientTradingAgreement {

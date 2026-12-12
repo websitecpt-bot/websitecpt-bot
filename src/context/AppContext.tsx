@@ -244,6 +244,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [withdrawalRequests, setWithdrawalRequests] = useState<WithdrawalRequest[]>(() => loadState('withdrawals', initialWithdrawalRequests));
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => loadState('audit', initialAuditLogs));
   const [systemSettings, setSystemSettings] = useState<SystemSettings>(() => loadState('settings', initialSystemSettings));
+  const [customerAgreements, setCustomerAgreements] = useState<CustomerAgreement[]>(() =>
+    loadState('customerAgreements', [])
+  );
   // Throttle live position snapshots so Admin receives fresh P/L without writing every 500ms.
   const lastTradeCloudSyncRef = useRef<Record<string, number>>({});
 
@@ -524,6 +527,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [systemSettings]);
 
   useEffect(() => {
+    safeStorageSet('customerAgreements', customerAgreements);
+  }, [customerAgreements]);
+
+  useEffect(() => {
     safeStorageSet('isAdmin', isAdmin);
   }, [isAdmin]);
 
@@ -675,6 +682,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       fetchFirebaseCollection<MarketCoin>('marketCoins'),
       fetchFirebaseCollection<{ marketDataMode?: 'live_stream' | 'manual_benchmark' }>('marketSettings'),
       fetchFirebaseCollection<SystemSettings>('systemSettings'),
+      fetchFirebaseCollection<CustomerAgreement>('customerAgreements'),
     ]);
 
     if (results[0].status === 'fulfilled') setUsers((prev) => mergeCloudItems(prev, results[0].value.map(normalizeFirebaseUser)));
@@ -708,6 +716,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     if (results[9].status === 'fulfilled' && results[9].value[0]) {
       setSystemSettings((prev) => ({ ...prev, ...results[9].value[0] }));
+    }
+    if (results[10].status === 'fulfilled') {
+      setCustomerAgreements(results[10].value.sort(
+        (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+      ));
     }
 
     const coreDataLoaded = results[0].status === 'fulfilled' && results[1].status === 'fulfilled';
@@ -784,6 +797,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       subscribeFirebaseCollection<SystemSettings>('systemSettings', (items) => {
         if (isMounted && items[0]) setSystemSettings((prev) => ({ ...prev, ...items[0] }));
       }, onError('systemSettings')),
+      subscribeFirebaseCollection<CustomerAgreement>('customerAgreements', (items) => {
+        if (!isMounted) return;
+        setCustomerAgreements(items.sort(
+          (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+        ));
+      }, onError('customerAgreements')),
     ];
 
     void refreshAllFromFirebase();

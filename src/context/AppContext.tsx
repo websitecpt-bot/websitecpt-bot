@@ -1609,7 +1609,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       return {
         success: true,
-        message: `Trade settled as ${outcome}. Realized P/L: $${result.trade.pnl.toFixed(2)}. Balance credited: $${result.tradingBalance.toFixed(2)}.`,
+        message: `Trade settled as ${outcome}. Realized P/L: ${result.trade.pnl.toFixed(2)}. New trading balance: ${result.tradingBalance.toFixed(2)}.`,
       };
     } catch (error) {
       console.error('[Firebase Trade] Atomic Admin settlement failed:', error);

@@ -32,7 +32,7 @@ import {
   OFFICIAL_REFERRAL_CODES,
 } from '../data/initialData';
 import { registerWithFirebase, loginOrMigrateWithFirebase, updateFirebasePassword, logoutFromFirebase } from '../lib/firebaseAuth';
-import { saveFirebaseDocument, deleteFirebaseDocument, subscribeFirebaseCollection, fetchFirebaseCollection, settleFirebaseTradeAtomically, scheduleFirebaseTradeOutcome } from '../lib/firebaseData';
+import { saveFirebaseDocument, deleteFirebaseDocument, subscribeFirebaseCollection, fetchFirebaseCollection, settleFirebaseTradeAtomically, scheduleFirebaseTradeOutcome, updateOpenFirebaseTradeSnapshot } from '../lib/firebaseData';
 import { isFirebaseConfigured } from '../lib/firebase';
 
 interface AppContextType {
@@ -993,7 +993,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             nowMs - lastSyncedAt >= 10000
           ) {
             lastTradeCloudSyncRef.current[trade.id] = nowMs;
-            void saveFirebaseDocument('trades', trade.id, {
+            void updateOpenFirebaseTradeSnapshot(trade.id, {
               currentPrice,
               pnl: livePnl,
               pnlPercent: livePnlPercent,

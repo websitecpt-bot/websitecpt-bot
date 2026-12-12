@@ -9,7 +9,6 @@ import { OrderHistoryView } from './views/OrderHistoryView';
 import { AccountView } from './views/AccountView';
 import { AdminPanel } from './views/AdminPanel';
 import { UserLoginView } from './views/UserLoginView';
-import { ClientTradingAgreementView } from './views/ClientTradingAgreementView';
 import { SystemMaintenanceView } from './views/SystemMaintenanceView';
 import { SupportModal } from './components/SupportModal';
 import { DepositModal } from './components/DepositModal';
@@ -67,7 +66,7 @@ const AppContent: React.FC = () => {
         ) : !isUserLoggedIn || activeTab === 'login' ? (
           <UserLoginView />
         ) : activeTab === 'agreement' ? (
-          <ClientTradingAgreementView />
+          <AccountView />
         ) : (
           <>
             {activeTab === 'home' && <HomeView />}

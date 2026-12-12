@@ -265,7 +265,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return 'login';
       }
       if (path.includes('/agreement')) {
-        return 'agreement';
+        return 'account';
       }
     }
     // Default to 'login' page for unauthenticated visitors as requested
@@ -448,7 +448,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         } else if (path.includes('/login') || path.includes('/register')) {
           setActiveTab('login');
         } else if (path.includes('/agreement')) {
-          setActiveTab('agreement');
+          setActiveTab('account');
         } else if (path === '/' && !isUserLoggedIn) {
           setActiveTab('login');
         }
